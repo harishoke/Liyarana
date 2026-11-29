@@ -124,9 +124,9 @@ bool g_verbose = false;
 bool g_shift_tap_pending = false;
 ULONGLONG g_last_shift_up = 0;
 
-// UTF-16 units this process has typed for the open composition. Backspacing this
-// many times removes exactly the composition, whatever it currently reads as.
-size_t g_typed = 0;
+// What the open composition reads as in the document right now. Keeping the text
+// rather than a count lets a keystroke touch only the part that changed.
+std::wstring g_shown;
 
 // The window the open composition was typed into. Its characters are in that
 // window's text, so once the focus moves they are no longer ours to rewrite.
@@ -179,13 +179,15 @@ void TypeText(const std::wstring& text) {
     }
 }
 
-void DeleteChars(size_t count) {
-    if (count == 0) {
+// Deletes and the text that replaces them go out together, so the application
+// sees one batch instead of a burst of separate calls.
+void Render(size_t deletes, const std::wstring& text) {
+    if (deletes == 0 && text.empty()) {
         return;
     }
     std::vector<INPUT> events;
-    events.reserve(count * 2);
-    for (size_t i = 0; i < count; ++i) {
+    events.reserve(deletes * 2 + text.size() * 2);
+    for (size_t i = 0; i < deletes; ++i) {
         INPUT down{};
         down.type = INPUT_KEYBOARD;
         down.ki.wVk = VK_BACK;
@@ -196,9 +198,21 @@ void DeleteChars(size_t count) {
         events.push_back(down);
         events.push_back(up);
     }
+    for (wchar_t unit : text) {
+        INPUT down{};
+        down.type = INPUT_KEYBOARD;
+        down.ki.wScan = unit;
+        down.ki.dwFlags = KEYEVENTF_UNICODE;
+        down.ki.dwExtraInfo = kOwnEvent;
+        INPUT up = down;
+        up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+        up.ki.dwExtraInfo = kOwnEvent;
+        events.push_back(down);
+        events.push_back(up);
+    }
     const UINT sent = SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
     if (sent != events.size()) {
-        Log(L"delete: SendInput %u of %zu, error=%lu", sent, events.size(), GetLastError());
+        Log(L"render: SendInput %u of %zu, error=%lu", sent, events.size(), GetLastError());
     }
 }
 
@@ -216,34 +230,32 @@ void DrainJobs() {
             Log(L"render deletes=%zu units=%zu cps=%s", job.deletes, job.text.size(),
                 codes.c_str());
         }
-        DeleteChars(job.deletes);
-        TypeText(job.text);
+        Render(job.deletes, job.text);
     }
 }
 
 // Queues the engine's answer for rendering. Compose replaces what is on screen,
 // Commit replaces it and closes the word, Consume and PassThrough change nothing.
 void ApplyStep(SinhalaResult result) {
-    const std::wstring text(reinterpret_cast<const wchar_t*>(result.utf16), result.len);
-    switch (result.kind) {
-        case SA_COMPOSE: {
-            RenderJob job{g_typed, text};
-            g_typed = text.size();
-            g_jobs.push_back(std::move(job));
-            break;
-        }
-        case SA_COMMIT: {
-            RenderJob job{g_typed, text};
-            g_typed = 0;
-            g_jobs.push_back(std::move(job));
-            break;
-        }
-        case SA_CONSUME:
-        case SA_PASSTHROUGH:
-        case SA_ERROR:
-        default:
-            return;
+    if (result.kind != SA_COMPOSE && result.kind != SA_COMMIT) {
+        return;
     }
+    const std::wstring text(reinterpret_cast<const wchar_t*>(result.utf16), result.len);
+
+    // Typing mostly grows the word, and then nothing has to be removed: only the
+    // new tail is typed, which is a single continuity for the application and the
+    // difference between a smooth word and a burst of backspaces. When an earlier
+    // character changes instead, the whole word is cleared and retyped, the one
+    // shape that behaves the same in every editor.
+    const bool grows = text.size() >= g_shown.size() && text.compare(0, g_shown.size(), g_shown) == 0;
+    const size_t deletes = grows ? 0 : g_shown.size();
+    const std::wstring typed = text.substr(grows ? g_shown.size() : 0);
+
+    g_shown = result.kind == SA_COMMIT ? std::wstring() : text;
+    if (deletes == 0 && typed.empty()) {
+        return;
+    }
+    g_jobs.push_back(RenderJob{deletes, typed});
     if (g_pump != nullptr) {
         PostMessageW(g_pump, kRenderMessage, 0, 0);
     }
@@ -279,11 +291,11 @@ void DropStaleComposition() {
     if (g_engine == nullptr) {
         return;
     }
-    if (!g_engine->has_composition() && g_typed == 0 && g_jobs.empty()) {
+    if (!g_engine->has_composition() && g_shown.empty() && g_jobs.empty()) {
         return;
     }
     g_engine->reset();
-    g_typed = 0;
+    g_shown.clear();
     g_jobs.clear();
     if (g_verbose) {
         Log(L"dropped composition: focus moved");
@@ -494,7 +506,7 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     SinhalaResult result = g_engine->feed(static_cast<std::uint32_t>(ch));
     if (g_verbose) {
         Log(L"key vk=0x%02lX ch=%lc step=%lu len=%zu typed=%zu", vk, ch, result.kind,
-            result.len, g_typed);
+            result.len, g_shown.size());
     }
     if (result.kind == SA_PASSTHROUGH) {
         // Nothing is composed, but the key is still ours: type the ASCII symbol
