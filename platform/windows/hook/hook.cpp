@@ -48,8 +48,7 @@ constexpr UINT kTrayMessage = WM_APP + 2;
 constexpr UINT kTrayId = 1;
 constexpr UINT kMenuSinhala = 1;
 constexpr UINT kMenuEnglish = 2;
-constexpr UINT kMenuFast = 3;
-constexpr UINT kMenuExit = 4;
+constexpr UINT kMenuExit = 3;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -143,11 +142,6 @@ ULONGLONG g_last_shift_up = 0;
 // rather than a count lets a keystroke touch only the part that changed.
 std::wstring g_shown;
 
-// Fast typing keeps the plain letters in the document and converts the word once,
-// when it ends. An application then sees one insertion per keystroke and a single
-// replacement per word, instead of the growing word being rewritten each time.
-bool g_fast = true;
-std::wstring g_word;
 
 // The window the open composition was typed into. Its characters are in that
 // window's text, so once the focus moves they are no longer ours to rewrite.
@@ -287,27 +281,22 @@ void ApplyStep(SinhalaResult result) {
     }
     const std::wstring text(reinterpret_cast<const wchar_t*>(result.utf16), result.len);
 
-    if (g_fast) {
-        // The letters are already in the document; only the end of the word has to
-        // replace them with the conversion.
-        if (result.kind == SA_COMMIT) {
-            const size_t letters = g_word.size();
-            g_word.clear();
-            QueueRender(letters, text);
-        }
-        return;
+    // Only the tail that actually changed is rewritten. Chrome, Notepad and our own
+    // test window all remove one UTF-16 unit per backspace, even inside a Sinhala
+    // cluster, so counting units keeps the removal exact: a keystroke that grows the
+    // word types one or two characters, and one that changes the last letter removes
+    // one and types one, instead of rebuilding the whole word.
+    size_t prefix = 0;
+    while (prefix < g_shown.size() && prefix < text.size() && g_shown[prefix] == text[prefix]) {
+        ++prefix;
     }
-
-    // Typing mostly grows the word, and then nothing has to be removed: only the
-    // new tail is typed, which is a single continuity for the application and the
-    // difference between a smooth word and a burst of backspaces. When an earlier
-    // character changes instead, the whole word is cleared and retyped, the one
-    // shape that behaves the same in every editor.
-    const bool grows = text.size() >= g_shown.size() && text.compare(0, g_shown.size(), g_shown) == 0;
-    // Chrome, Notepad and our own test window all remove one UTF-16 unit per
-    // backspace, so the count is the text's length, not its cluster count.
-    const size_t deletes = grows ? 0 : g_shown.size();
-    const std::wstring typed = text.substr(grows ? g_shown.size() : 0);
+    // Never split a surrogate pair between what stays and what is replaced.
+    if (prefix > 0 && prefix < g_shown.size() && g_shown[prefix - 1] >= 0xD800 &&
+        g_shown[prefix - 1] <= 0xDBFF) {
+        --prefix;
+    }
+    const size_t deletes = g_shown.size() - prefix;
+    const std::wstring typed = text.substr(prefix);
 
     g_shown = result.kind == SA_COMMIT ? std::wstring() : text;
     QueueRender(deletes, typed);
@@ -337,7 +326,6 @@ void DropStaleComposition() {
     }
     g_engine->reset();
     g_shown.clear();
-    g_word.clear();
     g_jobs.clear();
     if (g_verbose) {
         Log(L"dropped composition: focus moved");
@@ -529,18 +517,6 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     }
 
     if (vk == VK_BACK) {
-        if (g_fast && !g_word.empty()) {
-            // One backspace removes the letter that is on screen; the engine is
-            // rebuilt from what is left, so the conversion at the end of the word
-            // matches the letters that survived.
-            g_word.pop_back();
-            g_engine->reset();
-            for (wchar_t kept : g_word) {
-                g_engine->feed(static_cast<std::uint32_t>(kept));
-            }
-            QueueRender(1, std::wstring());
-            return 1;
-        }
         SinhalaResult result = g_engine->backspace();
         if (result.kind == SA_PASSTHROUGH) {
             return CallNextHookEx(g_hook, code, wparam, lparam);
@@ -573,14 +549,6 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         TypeText(std::wstring(1, ch));
         return 1;
     }
-    if (g_fast) {
-        if (result.kind == SA_COMPOSE) {
-            g_word.push_back(ch);
-            QueueRender(0, std::wstring(1, ch));
-        }
-        ApplyStep(result);
-        return 1;
-    }
     ApplyStep(result);
     return 1;
 }
@@ -593,9 +561,6 @@ void ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING | (g_enabled ? MF_CHECKED : 0), kMenuSinhala,
                 L"Sinhala\tCtrl+Alt+L");
     AppendMenuW(menu, MF_STRING | (g_enabled ? 0 : MF_CHECKED), kMenuEnglish, L"English");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING | (g_fast ? MF_CHECKED : 0), kMenuFast,
-                L"Fast typing (letters, Sinhala on space)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit");
 
@@ -613,15 +578,6 @@ void ShowTrayMenu() {
             break;
         case kMenuEnglish:
             SetEnabled(false);
-            break;
-        case kMenuFast:
-            // Committing first keeps the half-typed word from being lost.
-            FlushComposition();
-            g_fast = !g_fast;
-            g_shown.clear();
-            g_word.clear();
-            g_engine->reset();
-            Log(L"fast typing=%d", g_fast ? 1 : 0);
             break;
         case kMenuExit:
             PostMessageW(g_pump, WM_CLOSE, 0, 0);
