@@ -7,12 +7,11 @@ Two halves exist, and only the first one currently puts text on screen:
 - **`platform/windows/hook`** — a low-level keyboard hook that drives the engine and types the result
   as Unicode. This is the working input path. It runs at logon from a Startup shortcut, needs no
   registration and no elevation, and toggles with `Ctrl+Alt+L`.
-- **`platform/windows/tsf`** — a Text Services Framework text service. It activates and is focused,
-  but TSF on this machine never hands it a key event, so it does not produce text yet and it is
-  **not registered**: leaving it in place only added a dead keyboard entry to the Sinhala language.
-  The measurements are in [PLAN.md](PLAN.md); `platform\windows	sf
-egister.cmd` brings it back
-  if you want to work on that path.
+- **`platform/windows/tsf`** — a Text Services Framework text service. It activates and is
+  focused, but TSF on this machine never hands it a key event, so it does not produce text. It is
+  registered so that Windows has a name and an icon for the Sinhala keyboard: the language list
+  offers **Liyarana** with the app's mark instead of a nameless layout entry. The measurements
+  are in [PLAN.md](PLAN.md).
 
 The transliteration engine is pure Rust with no Windows dependency, so every mapping rule is
 testable on any platform. The C++ layers only translate keystrokes.
@@ -27,10 +26,15 @@ core/crates/sinhala-cli        headless harness for testing mappings
 platform/windows/hook          keyboard hook host, the working input path
 platform/windows/tsf           C++20 TSF text service (links sinhala-engine)
 platform/windows/registrar     profile registration tool
-platform/windows/installer     MSI packaging
+platform/windows/installer     Inno Setup installer, built on a tag
 ```
 
 ## Using it
+
+Install the published build: the [releases page](https://github.com/harishoke/liyarana/releases/latest)
+holds `Liyarana-<version>-setup.exe`. It copies the files to Program Files, registers the keyboard so
+Windows has a name and an icon for it, adds Liyarana to the Sinhala language list, and starts the host
+when you sign in. Run it from the repository instead:
 
 ```
 platform\windows\hook\build\liyarana-hook.exe   # or start.cmd
@@ -44,7 +48,7 @@ learn, and the language indicator Windows already shows is the status.
 The Sinhala language keeps its normal layout, which is pointed at English underneath
 (`HKCU\Keyboard Layout\Substitutes\0000045b = 00000409`), so digits and punctuation stay ASCII
 inside Sinhala words (`ක.` rather than a Sinhala full stop). Its keyboard list therefore holds a
-single entry, and nothing about Liyarana appears there. For a single word
+single entry, and that entry is Liyarana itself, with the app's icon. For a single word
 in the other script without leaving the language, `Ctrl+Alt+L` or a double tap of `Shift` toggles
 until the next Win+Space; the tray icon does the same.
 

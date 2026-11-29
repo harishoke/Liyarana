@@ -26,7 +26,8 @@
 [CmdletBinding()]
 param(
     [string] $TipDll,
-    [switch] $NoRegister
+    [switch] $NoRegister,
+    [switch] $Remove
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,7 +63,10 @@ function Restore-Backup([string] $path) {
 }
 
 function Get-Languages {
-    (Get-ItemProperty -Path $profileRoot -Name Languages).Languages
+    # A profile that never had a second language may not carry the value at all.
+    $value = Get-ItemProperty -Path $profileRoot -Name Languages -ErrorAction SilentlyContinue
+    if ($null -eq $value) { return @() }
+    return $value.Languages
 }
 
 function Register-Tip([string] $dll) {
@@ -131,6 +135,28 @@ function Test-Result([string] $tip, [string] $backup) {
     return $true
 }
 
+function Add-LanguageEntry {
+    # A machine that never had Sinhala listed has no entry to write into. One is
+    # created in the shape Windows writes it: the display-name resource and the
+    # features the language wants, nothing else.
+    if (Test-Path $profileKey) { return }
+    New-Item -Path $profileKey | Out-Null
+    Set-ItemProperty -Path $profileKey -Name 'CachedLanguageName' -Value '@Winlangdb.dll,-1550' -Type String
+    Set-ItemProperty -Path $profileKey -Name 'FeaturesToInstall' -Value 0xe3 -Type DWord
+}
+
+if ($Remove) {
+    # The installer unregisters the DLL itself; what is left here is the user's
+    # language list, which must not keep offering a keyboard that no longer exists.
+    $backup = Write-Backup
+    if (Test-Path $profileKey) {
+        Remove-ItemProperty -Path $profileKey -Name $tipId -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $profileKey -Name ($langId + ':' + $layoutId) -Value 1 -Type DWord
+    }
+    Write-Output 'the language list no longer offers Liyarana'
+    exit 0
+}
+
 if (-not $NoRegister) {
     Register-Tip $TipDll
     Write-Output "registered $TipDll"
@@ -139,9 +165,7 @@ if (-not $NoRegister) {
 $backup = Write-Backup
 Write-Output "backup $backup"
 
-if (-not (Test-Path $profileKey)) {
-    throw "no Sinhala entry in the language list; add Sinhala in Settings first"
-}
+Add-LanguageEntry
 
 # One keyboard per language: our service, not the nameless layout entry.
 Remove-ItemProperty -Path $profileKey -Name ($langId + ':' + $layoutId) -ErrorAction SilentlyContinue
