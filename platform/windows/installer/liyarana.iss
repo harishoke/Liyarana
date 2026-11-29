@@ -23,6 +23,15 @@
   #define MyAppVersion "0.0.0"
 #endif
 
+; "x64" still works but warns on Inno 6.3 and later, which renamed it. The guard
+; keeps one script usable both on a runner that ships an older compiler and on a
+; developer machine that has a newer one.
+#if VER >= EncodeVer(6, 3, 0, 0)
+  #define Arch "x64compatible"
+#else
+  #define Arch "x64"
+#endif
+
 #define DistDir "..\..\..\dist"
 #define IconFile "..\..\..\assets\brand\liyarana.ico"
 
@@ -45,8 +54,8 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed={#Arch}
+ArchitecturesInstallIn64BitMode={#Arch}
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
