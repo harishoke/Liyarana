@@ -27,8 +27,10 @@ jobs:
         include:
           - triple: x86_64-pc-windows-msvc
             dll: tip_x64
+            arch: x64
           - triple: i686-pc-windows-msvc
             dll: tip_x86
+            arch: x86
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -37,20 +39,30 @@ jobs:
       - name: Build engine
         run: cargo build --release -p sinhala-engine --target ${{ matrix.triple }}
       - name: Configure
-        run: cmake -B build/${{ matrix.dll }} -S platform/windows/tsf -A ${{ matrix.triple == 'i686-pc-windows-msvc' && 'Win32' || 'x64' }}
+        run: cmake -B build/${{ matrix.dll }} -S platform/windows/tsf -A ${{ matrix.arch }}
       - name: Build
         run: cmake --build build/${{ matrix.dll }} --config Release
       - name: ABI smoke test
+        # The engine staticlib is built for one architecture and cl has to match
+        # it: cl alone defaults to x64 and then refuses the i686 lib with "library
+        # machine type 'x86' conflicts with target machine type 'x64'". windows-2022
+        # ships Visual Studio 2022 Enterprise, whose vcvarsall sets cl up for the
+        # wanted architecture and points it at the SDK that image actually has.
+        #
+        # The staticlib carries the Rust standard library, whose imports are not
+        # announced as /DEFAULTLIB directives, so they are named on the link line.
+        shell: cmd
         run: |
-          cl /nologo /EHsc /std:c++20 /I platform/windows/tsf/src `
-             platform/windows/tsf/test/abi_smoke.cpp `
-             target/${{ matrix.triple }}/release/sinhala_engine.lib `
-             /Fe:abi_smoke.exe
-          .\abi_smoke.exe
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" ${{ matrix.arch }}
+          cl /nologo /EHsc /std:c++20 /MT /I platform\windows\tsf\src platform\windows\tsf\test\abi_smoke.cpp target\${{ matrix.triple }}\release\sinhala_engine.lib /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib /SUBSYSTEM:CONSOLE /Fe:abi_smoke.exe || exit /b 1
+          abi_smoke.exe
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.dll }}
           path: build/${{ matrix.dll }}/Release/${{ matrix.dll }}.dll
+          if-no-files-found: error
 
   hook:
     needs: engine
@@ -65,15 +77,16 @@ jobs:
       - name: Build engine
         run: cargo build --release -p sinhala-engine --target x86_64-pc-windows-msvc
       - name: Build hook host
-        run: >
-          cl /nologo /std:c++20 /EHsc /MT /O2 /W4
-          /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX
-          platform/windows/hook/hook.cpp
-          target/x86_64-pc-windows-msvc/release/sinhala_engine.lib
-          /link user32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib
-          ws2_32.lib ntdll.lib synchronization.lib /SUBSYSTEM:WINDOWS
-          /Fe:liyarana-hook.exe
+        # /Fe has to come before /link: after it the switch belongs to the linker,
+        # which ignores it and writes hook.exe, leaving the artifact upload empty.
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64
+          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyarana-hook.exe /link user32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib /SUBSYSTEM:WINDOWS
       - uses: actions/upload-artifact@v4
         with:
           name: liyarana-hook
           path: liyarana-hook.exe
+          if-no-files-found: error

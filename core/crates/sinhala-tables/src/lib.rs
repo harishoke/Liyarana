@@ -163,11 +163,7 @@ mod tests {
                     "{name}: key {:?} is not ASCII",
                     entry.key
                 );
-                assert!(
-                    !entry.key.is_empty(),
-                    "{name}: empty key for {}",
-                    entry.out
-                );
+                assert!(!entry.key.is_empty(), "{name}: empty key for {}", entry.out);
                 assert!(
                     !seen.contains(&entry.key),
                     "{name}: duplicate key {:?}",

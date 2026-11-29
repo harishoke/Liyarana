@@ -211,7 +211,12 @@ mod tests {
 
     #[test]
     fn mode_indices_round_trip() {
-        for mode in [Mode::Phonetic, Mode::LegacyKeymap, Mode::LegacyOutput, Mode::Transcode] {
+        for mode in [
+            Mode::Phonetic,
+            Mode::LegacyKeymap,
+            Mode::LegacyOutput,
+            Mode::Transcode,
+        ] {
             assert_eq!(Mode::from_index(mode.index()), Some(mode));
         }
         assert_eq!(Mode::from_index(9), None);
