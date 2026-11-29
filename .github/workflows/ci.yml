@@ -38,30 +38,31 @@ jobs:
           targets: ${{ matrix.triple }}
       - name: Build engine
         run: cargo build --release -p sinhala-engine --target ${{ matrix.triple }}
-      - name: Configure
-        run: cmake -B build/${{ matrix.dll }} -S platform/windows/tsf -A ${{ matrix.arch }}
-      - name: Build
-        run: cmake --build build/${{ matrix.dll }} --config Release
-      - name: ABI smoke test
-        # The engine staticlib is built for one architecture and cl has to match
-        # it: cl alone defaults to x64 and then refuses the i686 lib with "library
-        # machine type 'x86' conflicts with target machine type 'x64'". windows-2022
-        # ships Visual Studio 2022 Enterprise, whose vcvarsall sets cl up for the
-        # wanted architecture and points it at the SDK that image actually has.
-        #
-        # The staticlib carries the Rust standard library, whose imports are not
-        # announced as /DEFAULTLIB directives, so they are named on the link line.
+      # The shim is built with the same cl command platform/windows/tsf/build.sh
+      # uses locally, so CI and a developer's build differ only in where the SDK
+      # comes from. cmake is deliberately not involved: it has to discover a
+      # generator and a toolset on the runner, which is one more thing that can
+      # be configured differently from the machine the code was written on.
+      - name: Build shim and run the ABI smoke test
+        # vcvarsall supplies the SDK the image ships with and sets cl up for the
+        # architecture of the staticlib. cl alone defaults to x64 and then
+        # refuses the i686 lib with "library machine type 'x86' conflicts with
+        # target machine type 'x64'". The staticlib carries the Rust standard
+        # library, whose imports are not /DEFAULTLIB'd, so they are named on the
+        # link line.
         shell: cmd
         run: |
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" ${{ matrix.arch }}
+          if not exist build mkdir build
+          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 /Fo:build\ /Fd:build\ /LD /Fe:build\${{ matrix.dll }}.dll platform\windows\tsf\src\dllmain.cpp platform\windows\tsf\src\text_service.cpp platform\windows\tsf\src\log.cpp platform\windows\tsf\src\tsf.def /link target\${{ matrix.triple }}\release\sinhala_engine.lib uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
           cl /nologo /EHsc /std:c++20 /MT /I platform\windows\tsf\src platform\windows\tsf\test\abi_smoke.cpp target\${{ matrix.triple }}\release\sinhala_engine.lib /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib /SUBSYSTEM:CONSOLE /Fe:abi_smoke.exe || exit /b 1
           abi_smoke.exe
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.dll }}
-          path: build/${{ matrix.dll }}/Release/${{ matrix.dll }}.dll
+          path: build/${{ matrix.dll }}.dll
           if-no-files-found: error
 
   hook:
