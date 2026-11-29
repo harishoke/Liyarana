@@ -259,6 +259,18 @@ void TrackObjectCreated() { InterlockedIncrement(&g_object_count); }
 
 void TrackObjectDestroyed() { InterlockedDecrement(&g_object_count); }
 
+// The language bar draws a profile's icon from an icon file with an index. The DLL
+// has no resource section here (the local SDK carries no rc.exe), so the brand icon
+// that ships beside it is used instead, and the DLL is only a fallback.
+std::wstring ProfileIconPath(const std::wstring& dll_path) {
+    const size_t slash = dll_path.find_last_of(L'\\');
+    if (slash == std::wstring::npos) {
+        return dll_path;
+    }
+    const std::wstring icon = dll_path.substr(0, slash + 1) + L"liyarana.ico";
+    return GetFileAttributesW(icon.c_str()) == INVALID_FILE_ATTRIBUTES ? dll_path : icon;
+}
+
 HRESULT RegisterServer(bool install) {
     const HRESULT coinit = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     const bool uninit = SUCCEEDED(coinit);
@@ -269,7 +281,7 @@ HRESULT RegisterServer(bool install) {
     if (install) {
         hr = RegisterComServer(dll_path);
         if (SUCCEEDED(hr)) {
-            hr = RegisterProfiles(dll_path);
+            hr = RegisterProfiles(ProfileIconPath(dll_path));
         }
         if (SUCCEEDED(hr)) {
             hr = RegisterCategory();
