@@ -31,6 +31,8 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include <mmsystem.h>
+
 #include <cstdarg>
 #include <cstdio>
 #include <deque>
@@ -46,7 +48,8 @@ constexpr UINT kTrayMessage = WM_APP + 2;
 constexpr UINT kTrayId = 1;
 constexpr UINT kMenuSinhala = 1;
 constexpr UINT kMenuEnglish = 2;
-constexpr UINT kMenuExit = 3;
+constexpr UINT kMenuFast = 3;
+constexpr UINT kMenuExit = 4;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -100,11 +103,23 @@ void Log(const wchar_t* format, ...) {
     CloseHandle(file);
 }
 
-// One screen update: delete this many characters, then type this text.
+// One screen update: delete this many characters, then type this text. The stamp
+// is when the key that caused it arrived, so a slow round trip is visible.
 struct RenderJob {
     size_t deletes;
     std::wstring text;
+    ULONGLONG start;
 };
+
+LARGE_INTEGER g_clock_frequency = {};
+ULONGLONG g_key_arrived = 0;
+
+double Milliseconds(ULONGLONG ticks) {
+    if (g_clock_frequency.QuadPart == 0) {
+        return 0.0;
+    }
+    return static_cast<double>(ticks) * 1000.0 / static_cast<double>(g_clock_frequency.QuadPart);
+}
 
 liyarana::Engine* g_engine = nullptr;
 HHOOK g_hook = nullptr;
@@ -127,6 +142,12 @@ ULONGLONG g_last_shift_up = 0;
 // What the open composition reads as in the document right now. Keeping the text
 // rather than a count lets a keystroke touch only the part that changed.
 std::wstring g_shown;
+
+// Fast typing keeps the plain letters in the document and converts the word once,
+// when it ends. An application then sees one insertion per keystroke and a single
+// replacement per word, instead of the growing word being rewritten each time.
+bool g_fast = true;
+std::wstring g_word;
 
 // The window the open composition was typed into. Its characters are in that
 // window's text, so once the focus moves they are no longer ours to rewrite.
@@ -230,8 +251,32 @@ void DrainJobs() {
             Log(L"render deletes=%zu units=%zu cps=%s", job.deletes, job.text.size(),
                 codes.c_str());
         }
+        LARGE_INTEGER before{};
+        QueryPerformanceCounter(&before);
         Render(job.deletes, job.text);
+        LARGE_INTEGER after{};
+        QueryPerformanceCounter(&after);
+        if (g_verbose) {
+            Log(L"timing queue=%.2fms send=%.2fms total=%.2fms",
+                Milliseconds(static_cast<ULONGLONG>(before.QuadPart) - job.start),
+                Milliseconds(static_cast<ULONGLONG>(after.QuadPart - before.QuadPart)),
+                Milliseconds(static_cast<ULONGLONG>(after.QuadPart) - job.start));
+        }
     }
+}
+
+void PostRender() {
+    if (g_pump != nullptr) {
+        PostMessageW(g_pump, kRenderMessage, 0, 0);
+    }
+}
+
+void QueueRender(size_t deletes, const std::wstring& text) {
+    if (deletes == 0 && text.empty()) {
+        return;
+    }
+    g_jobs.push_back(RenderJob{deletes, text, g_key_arrived});
+    PostRender();
 }
 
 // Queues the engine's answer for rendering. Compose replaces what is on screen,
@@ -242,41 +287,37 @@ void ApplyStep(SinhalaResult result) {
     }
     const std::wstring text(reinterpret_cast<const wchar_t*>(result.utf16), result.len);
 
+    if (g_fast) {
+        // The letters are already in the document; only the end of the word has to
+        // replace them with the conversion.
+        if (result.kind == SA_COMMIT) {
+            const size_t letters = g_word.size();
+            g_word.clear();
+            QueueRender(letters, text);
+        }
+        return;
+    }
+
     // Typing mostly grows the word, and then nothing has to be removed: only the
     // new tail is typed, which is a single continuity for the application and the
     // difference between a smooth word and a burst of backspaces. When an earlier
     // character changes instead, the whole word is cleared and retyped, the one
     // shape that behaves the same in every editor.
     const bool grows = text.size() >= g_shown.size() && text.compare(0, g_shown.size(), g_shown) == 0;
+    // Chrome, Notepad and our own test window all remove one UTF-16 unit per
+    // backspace, so the count is the text's length, not its cluster count.
     const size_t deletes = grows ? 0 : g_shown.size();
     const std::wstring typed = text.substr(grows ? g_shown.size() : 0);
 
     g_shown = result.kind == SA_COMMIT ? std::wstring() : text;
-    if (deletes == 0 && typed.empty()) {
-        return;
-    }
-    g_jobs.push_back(RenderJob{deletes, typed});
-    if (g_pump != nullptr) {
-        PostMessageW(g_pump, kRenderMessage, 0, 0);
-    }
+    QueueRender(deletes, typed);
 }
 
-// The control that has the keyboard, not merely its top level window: switching
-// between two documents inside one application moves the focus without moving
-// the foreground window.
-HWND FocusedWindow() {
-    const HWND foreground = GetForegroundWindow();
-    if (foreground == nullptr) {
-        return nullptr;
-    }
-    const DWORD thread = GetWindowThreadProcessId(foreground, nullptr);
-    GUITHREADINFO info{};
-    info.cbSize = sizeof(info);
-    if (thread != 0 && GetGUIThreadInfo(thread, &info) != 0 && info.hwndFocus != nullptr) {
-        return info.hwndFocus;
-    }
-    return foreground;
-}
+// The window that has the keyboard. Asking for the focused *control* would catch a
+// switch between two documents inside one application as well, but that lookup is
+// a cross process query on every keystroke, and it is the one thing in this
+// callback that can wait on the other application.
+HWND FocusedWindow() { return GetForegroundWindow(); }
 
 // Drops a composition left behind by a focus change, without touching the screen.
 // Retyping it would be wrong: the characters it describes are in the window the
@@ -296,6 +337,7 @@ void DropStaleComposition() {
     }
     g_engine->reset();
     g_shown.clear();
+    g_word.clear();
     g_jobs.clear();
     if (g_verbose) {
         Log(L"dropped composition: focus moved");
@@ -429,6 +471,10 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         return CallNextHookEx(g_hook, code, wparam, lparam);
     }
 
+    LARGE_INTEGER arrived{};
+    QueryPerformanceCounter(&arrived);
+    g_key_arrived = static_cast<ULONGLONG>(arrived.QuadPart);
+
     // A key pressed in a different window must not continue the word that was
     // being typed in the previous one.
     DropStaleComposition();
@@ -483,6 +529,18 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     }
 
     if (vk == VK_BACK) {
+        if (g_fast && !g_word.empty()) {
+            // One backspace removes the letter that is on screen; the engine is
+            // rebuilt from what is left, so the conversion at the end of the word
+            // matches the letters that survived.
+            g_word.pop_back();
+            g_engine->reset();
+            for (wchar_t kept : g_word) {
+                g_engine->feed(static_cast<std::uint32_t>(kept));
+            }
+            QueueRender(1, std::wstring());
+            return 1;
+        }
         SinhalaResult result = g_engine->backspace();
         if (result.kind == SA_PASSTHROUGH) {
             return CallNextHookEx(g_hook, code, wparam, lparam);
@@ -515,6 +573,14 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         TypeText(std::wstring(1, ch));
         return 1;
     }
+    if (g_fast) {
+        if (result.kind == SA_COMPOSE) {
+            g_word.push_back(ch);
+            QueueRender(0, std::wstring(1, ch));
+        }
+        ApplyStep(result);
+        return 1;
+    }
     ApplyStep(result);
     return 1;
 }
@@ -527,6 +593,9 @@ void ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING | (g_enabled ? MF_CHECKED : 0), kMenuSinhala,
                 L"Sinhala\tCtrl+Alt+L");
     AppendMenuW(menu, MF_STRING | (g_enabled ? 0 : MF_CHECKED), kMenuEnglish, L"English");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (g_fast ? MF_CHECKED : 0), kMenuFast,
+                L"Fast typing (letters, Sinhala on space)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit");
 
@@ -544,6 +613,15 @@ void ShowTrayMenu() {
             break;
         case kMenuEnglish:
             SetEnabled(false);
+            break;
+        case kMenuFast:
+            // Committing first keeps the half-typed word from being lost.
+            FlushComposition();
+            g_fast = !g_fast;
+            g_shown.clear();
+            g_word.clear();
+            g_engine->reset();
+            Log(L"fast typing=%d", g_fast ? 1 : 0);
             break;
         case kMenuExit:
             PostMessageW(g_pump, WM_CLOSE, 0, 0);
@@ -644,6 +722,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         return 1;
     }
 
+    QueryPerformanceFrequency(&g_clock_frequency);
+    // Every keystroke on the machine waits for this thread, so it is kept ahead
+    // of ordinary work. The timer resolution keeps the queue handoff to a
+    // millisecond instead of the default tick.
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+    timeBeginPeriod(1);
     g_allow_injected = GetEnvironmentVariableW(L"LIYARANA_ALLOW_INJECTED", nullptr, 0) != 0;
     g_verbose = GetEnvironmentVariableW(L"LIYARANA_VERBOSE", nullptr, 0) != 0;
 
@@ -681,6 +766,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     }
 
     UnhookWindowsHookEx(g_hook);
+    timeEndPeriod(1);
     Log(L"hook stopped");
     return 0;
 }

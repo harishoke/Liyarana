@@ -42,7 +42,7 @@ mkdir -p build
     "/Fe:build/$OUT.exe" \
     hook.cpp \
     /link "$REPO_WIN/target/$TRIPLE/release/sinhala_engine.lib" \
-    user32.lib kernel32.lib ole32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib \
+    user32.lib kernel32.lib ole32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib \
     synchronization.lib /SUBSYSTEM:WINDOWS
 
 # The tray reads the mark from an icon file beside the executable.
