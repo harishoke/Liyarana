@@ -1,0 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    "core/crates/sinhala-tables",
+    "core/crates/sinhala-phonetic",
+    "core/crates/sinhala-engine",
+    "core/crates/sinhala-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+sinhala-tables = { path = "core/crates/sinhala-tables" }
+sinhala-phonetic = { path = "core/crates/sinhala-phonetic" }
+sinhala-engine = { path = "core/crates/sinhala-engine" }
+
+[profile.release]
+panic = "abort"
+lto = "thin"
+codegen-units = 1

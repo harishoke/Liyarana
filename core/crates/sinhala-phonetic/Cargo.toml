@@ -1,0 +1,10 @@
+[package]
+name = "sinhala-phonetic"
+description = "Streaming Singlish to Sinhala Unicode transliteration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+sinhala-tables.workspace = true

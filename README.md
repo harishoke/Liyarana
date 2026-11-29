@@ -1,0 +1,95 @@
+# Liyarana
+
+Sinhala input method for Windows 10/11: type Singlish and get Sinhala Unicode in any application.
+
+Two halves exist, and only the first one currently puts text on screen:
+
+- **`platform/windows/hook`** — a low-level keyboard hook that drives the engine and types the result
+  as Unicode. This is the working input path. It runs at logon from a Startup shortcut, needs no
+  registration and no elevation, and toggles with `Ctrl+Alt+L`.
+- **`platform/windows/tsf`** — a Text Services Framework text service, registered and listed under
+  **Settings → Time & language → Language & region → Sinhala → Keyboards**. It activates and is
+  focused, but TSF on this machine never hands it a key event, so it does not produce text yet. The
+  measurements are in [PLAN.md](PLAN.md).
+
+The transliteration engine is pure Rust with no Windows dependency, so every mapping rule is
+testable on any platform. The C++ layers only translate keystrokes.
+
+## Layout
+
+```
+core/crates/sinhala-tables     static key tables for the phonetic scheme
+core/crates/sinhala-phonetic   streaming Singlish -> Unicode transliteration
+core/crates/sinhala-engine     mode router and the C ABI exported to both hosts
+core/crates/sinhala-cli        headless harness for testing mappings
+platform/windows/hook          keyboard hook host, the working input path
+platform/windows/tsf           C++20 TSF text service (links sinhala-engine)
+platform/windows/registrar     profile registration tool
+platform/windows/installer     MSI packaging
+```
+
+## Using it
+
+```
+platform\windows\hook\build\liyarana-hook.exe   # or start.cmd
+platform\windows\hook\stop.cmd                  # stop it
+```
+
+Switch keyboards the way Windows does: **Win+Space**. Choose the Sinhala language and typing becomes
+Sinhala (`ayubowan ` → **අයුබොවන්**); choose English and it is plain English again. Nothing else to
+learn, and the language indicator Windows already shows is the status.
+
+The Sinhala language is configured with an English layout underneath on purpose, so digits and
+punctuation stay ASCII inside Sinhala words (`ක.` rather than a Sinhala full stop). For a single word
+in the other script without leaving the language, `Ctrl+Alt+L` or a double tap of `Shift` toggles
+until the next Win+Space; the tray icon does the same.
+
+`liyarana-hook.exe` starts automatically because of
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Liyarana.lnk`; delete that shortcut to stop it
+starting with Windows.
+
+Behaviour worth knowing: the composition is kept on screen by retyping it, so the last word is
+rewritten on every keystroke. Backspace retracts a keystroke rather than a character. Applications
+running elevated are not reached from a non-elevated hook; start the host elevated if you need them.
+Per-keystroke logging is off by default (`LIYARANA_VERBOSE=1` enables it, `hook.log`).
+
+## Development
+
+```
+cargo test                                   # engine and table tests
+cargo run -p sinhala-cli -- ayubowan         # render a phrase
+cargo run -p sinhala-cli -- --trace ayubowan # show each keystroke step
+```
+
+## Building the Windows layer
+
+The text service needs MSVC and the Windows SDK headers. Neither has to be
+installed system-wide: `.toolchain/sdk` holds the SDK from the NuGet packages
+`Microsoft.Windows.SDK.CPP.x64` / `.x86` (libs) plus the headers read out of
+`Microsoft.Windows.SDK.CPP`, which is far smaller than the full SDK installer.
+`.toolchain` is not committed.
+
+```
+cargo build --release -p sinhala-engine --target x86_64-pc-windows-msvc
+platform/windows/hook/build.sh x64          # produces build/liyarana-hook.exe
+platform/windows/tsf/build.sh x64           # produces build/tip_x64.dll
+platform/windows/tsf/build/tip_smoke.exe    # COM object smoke test, no registration
+```
+
+Registering the service writes under HKLM and needs an elevated shell:
+
+```
+platform\windows\tsf\register.cmd        # installs x64 and x86 in one step
+platform\windows\tsf\unregister.cmd      # removes both
+```
+
+`registrar.exe` reports what actually happened, which `regsvr32 /s` does not:
+
+```
+cd platform\windows\registrar
+build\registrar.exe verify      # COM server and TIP keys, both registry views
+build\registrar.exe profiles    # what TSF enumerates for si-LK
+```
+
+After that the service appears under Settings → Time & language → Language &
+region → Sinhala → Keyboards, and switches with `Win+Space`.
