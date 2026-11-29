@@ -45,4 +45,7 @@ mkdir -p build
     user32.lib kernel32.lib ole32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib \
     synchronization.lib /SUBSYSTEM:WINDOWS
 
+# The tray reads the mark from an icon file beside the executable.
+cp "$REPO_MSYS/assets/brand/liyarana.ico" build/liyarana.ico
+
 echo "built build/$OUT.exe"

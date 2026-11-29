@@ -596,6 +596,27 @@ bool CreatePumpWindow(HINSTANCE instance) {
     return g_pump != nullptr;
 }
 
+// The mark ships next to the executable, so the tray shows Liyarana's own icon
+// both from an installed copy and from a local build. A resource icon would need
+// rc.exe, which the local SDK does not carry.
+HICON LoadBrandIcon() {
+    wchar_t module[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        return nullptr;
+    }
+    std::wstring file(module, length);
+    const size_t slash = file.find_last_of(L'\\');
+    if (slash == std::wstring::npos) {
+        return nullptr;
+    }
+    file.resize(slash + 1);
+    file += L"liyarana.ico";
+    return static_cast<HICON>(LoadImageW(nullptr, file.c_str(), IMAGE_ICON,
+                                         GetSystemMetrics(SM_CXSMICON),
+                                         GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
+}
+
 void AddTrayIcon(HINSTANCE instance) {
     NOTIFYICONDATAW icon{};
     icon.cbSize = sizeof(icon);
@@ -604,6 +625,9 @@ void AddTrayIcon(HINSTANCE instance) {
     icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     icon.uCallbackMessage = kTrayMessage;
     icon.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
+    if (icon.hIcon == nullptr) {
+        icon.hIcon = LoadBrandIcon();
+    }
     if (icon.hIcon == nullptr) {
         icon.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     }
