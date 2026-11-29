@@ -14,6 +14,10 @@
 // retyping it: delete what was written, type the new text. Injected events carry a
 // marker so this process's own output never re-enters the engine.
 //
+// A composition belongs to the window it was typed into. When the focus moves the
+// pending word is dropped, because the characters it describes are in the window
+// the user left and replacing them would edit the one they moved to.
+//
 // Switching between Sinhala and plain English follows the Windows keyboard, the
 // way the language bar works: selecting the Sinhala language with Win+Space turns
 // Liyarana on, selecting English turns it off. The host watches the foreground
@@ -123,6 +127,10 @@ ULONGLONG g_last_shift_up = 0;
 // UTF-16 units this process has typed for the open composition. Backspacing this
 // many times removes exactly the composition, whatever it currently reads as.
 size_t g_typed = 0;
+
+// The window the open composition was typed into. Its characters are in that
+// window's text, so once the focus moves they are no longer ours to rewrite.
+HWND g_compose_window = nullptr;
 
 // Last language seen on the foreground thread, so a change is acted on once and
 // a manual override is not undone on every poll.
@@ -241,7 +249,49 @@ void ApplyStep(SinhalaResult result) {
     }
 }
 
+// The control that has the keyboard, not merely its top level window: switching
+// between two documents inside one application moves the focus without moving
+// the foreground window.
+HWND FocusedWindow() {
+    const HWND foreground = GetForegroundWindow();
+    if (foreground == nullptr) {
+        return nullptr;
+    }
+    const DWORD thread = GetWindowThreadProcessId(foreground, nullptr);
+    GUITHREADINFO info{};
+    info.cbSize = sizeof(info);
+    if (thread != 0 && GetGUIThreadInfo(thread, &info) != 0 && info.hwndFocus != nullptr) {
+        return info.hwndFocus;
+    }
+    return foreground;
+}
+
+// Drops a composition left behind by a focus change, without touching the screen.
+// Retyping it would be wrong: the characters it describes are in the window the
+// user left, and the backspaces that would replace them delete text in whatever
+// window has the keyboard now.
+void DropStaleComposition() {
+    const HWND focus = FocusedWindow();
+    if (focus == g_compose_window) {
+        return;
+    }
+    g_compose_window = focus;
+    if (g_engine == nullptr) {
+        return;
+    }
+    if (!g_engine->has_composition() && g_typed == 0 && g_jobs.empty()) {
+        return;
+    }
+    g_engine->reset();
+    g_typed = 0;
+    g_jobs.clear();
+    if (g_verbose) {
+        Log(L"dropped composition: focus moved");
+    }
+}
+
 void FlushComposition() {
+    DropStaleComposition();
     if (g_engine == nullptr || !g_engine->has_composition()) {
         return;
     }
@@ -366,6 +416,10 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     if ((info->flags & LLKHF_INJECTED) != 0 && !g_allow_injected) {
         return CallNextHookEx(g_hook, code, wparam, lparam);
     }
+
+    // A key pressed in a different window must not continue the word that was
+    // being typed in the previous one.
+    DropStaleComposition();
 
     const DWORD vk = info->vkCode;
 
