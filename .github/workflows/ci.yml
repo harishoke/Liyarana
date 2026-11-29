@@ -97,3 +97,43 @@ jobs:
             liyarana-hook.exe
             liyarana.ico
           if-no-files-found: error
+
+  installer:
+    # The setup is compiled on every push so a broken installer script fails here
+    # rather than at the moment a release is attempted. It is not published: the
+    # release workflow does that on a tag.
+    needs: [hook, shim]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: liyarana-hook
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: tip_x64
+          path: tip
+      - name: Stage
+        shell: pwsh
+        run: |
+          Copy-Item 'tip\tip_x64.dll' 'dist\tip_x64.dll'
+          Copy-Item 'platform\windows\tsf\enable-input.ps1' 'dist\'
+          Get-ChildItem dist | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }
+      - name: Compile setup
+        shell: pwsh
+        run: |
+          $candidates = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe',
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw 'Inno Setup is not on this runner' }
+          & $iscc '/DMyAppVersion=0.0.0-ci' 'platform\windows\installer\liyarana.iss'
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-preview
+          path: installer-out/*.exe
+          if-no-files-found: error
