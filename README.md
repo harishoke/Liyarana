@@ -10,7 +10,8 @@ Two halves exist, and only the first one currently puts text on screen:
 - **`platform/windows/tsf`** — a Text Services Framework text service. It activates and is focused,
   but TSF on this machine never hands it a key event, so it does not produce text yet and it is
   **not registered**: leaving it in place only added a dead keyboard entry to the Sinhala language.
-  The measurements are in [PLAN.md](PLAN.md); `platform\windows	sfegister.cmd` brings it back
+  The measurements are in [PLAN.md](PLAN.md); `platform\windows	sf
+egister.cmd` brings it back
   if you want to work on that path.
 
 The transliteration engine is pure Rust with no Windows dependency, so every mapping rule is

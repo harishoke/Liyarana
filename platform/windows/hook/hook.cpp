@@ -443,7 +443,11 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
             result.len, g_typed);
     }
     if (result.kind == SA_PASSTHROUGH) {
-        return CallNextHookEx(g_hook, code, wparam, lparam);
+        // Nothing is composed, but the key is still ours: type the ASCII symbol
+        // ourselves instead of handing it to the layout. Otherwise a period alone
+        // would come out as Sinhala punctuation and digits as Sinhala numerals.
+        TypeText(std::wstring(1, ch));
+        return 1;
     }
     ApplyStep(result);
     return 1;

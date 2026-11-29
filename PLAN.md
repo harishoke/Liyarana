@@ -454,3 +454,16 @@ produces `ක.` with an ASCII period.
 Left alone deliberately: Microsoft's own correction/speech TIPs, and the
 third-party **Sinhala Typer** registration (`C:\Program Files\Sinhala Typer`,
 still installed, disabled, with its own `uninstall.exe`).
+
+### Layout-independent symbols
+
+While Sinhala is selected the hook types the mapped symbols itself instead of
+letting the layout do it, so `1`, `.`, `=`, `,` and friends are always ASCII:
+
+| typed | result |
+|---|---|
+| `1.2=ka` | `1.2=ක` |
+
+Verified by reading the document back: codepoints `49,46,50,61,3482`. That also
+makes the `Substitutes` trick unnecessary for correctness, though it stays as the
+harmless original setting.
