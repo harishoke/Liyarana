@@ -417,11 +417,40 @@ and the language indicator is the status light.
 
 Two supporting settings make that feel like one keyboard rather than two:
 
-- `HKCU\Keyboard Layout\Substitutes\d001045b = 00000409` — the Sinhala language
-  uses an English layout underneath, so digits and punctuation stay ASCII.
+- `HKCU\Keyboard Layout\Substitutes\0000045b = 00000409` — the Sinhala language
+  uses an English layout underneath, so digits and punctuation stay ASCII. (While
+  the text service was registered the substitute was keyed on `d001045b`; the
+  cleanup section below carries the final state.)
 - The host only reacts when the language *changes*, so a manual `Ctrl+Alt+L` or
   double-`Shift` override survives until the next Win+Space.
 
 Verified: with English selected, `k`,`a` typed `ka`; after Win+Space to Sinhala,
 `k`,`a` composed `ක` and `.` committed `ක.` with an ASCII period. The log recorded
 `enabled=0 quiet=1` and `enabled=1 quiet=1` at the two language changes.
+
+### Removing the dead keyboard entries
+
+With the hook doing the input work, the registered text service was only a dead
+entry in **Settings → Language → Sinhala → Keyboards**, so it was taken out:
+
+```
+# language list: Sinhala keeps the language, loses the TIP
+Set-WinUserLanguageList -Force          # with si InputMethodTips cleared
+Set-WinDefaultInputMethodOverride -InputTip ''
+reg delete HKCU\Software\Microsoft\CTF\Assemblies\0x0000045b /f
+registrar.exe uninstall <tip_x64.dll> <tip_x86.dll>   # elevated
+reg delete HKCU\Software\Microsoft\CTF\TIP\{A7C3F1D2-5B41-4E8C-9F60-2D8B4E1A7C33} /f
+```
+
+`HKCU\Keyboard Layout\Substitutes\0000045b = 00000409` is what keeps punctuation
+ASCII now that the language uses the plain Sinhala layout; note that
+`Set-WinUserLanguageList -Force` rewrites `Preload` and clears `Substitutes`, so
+the substitute has to be written *after* the language list.
+
+Verified after the cleanup: `registrar.exe profiles` lists `0 from Liyarana`, the
+Sinhala language has a single keyboard entry, and Win+Space then `k`,`a`,`.' still
+produces `ක.` with an ASCII period.
+
+Left alone deliberately: Microsoft's own correction/speech TIPs, and the
+third-party **Sinhala Typer** registration (`C:\Program Files\Sinhala Typer`,
+still installed, disabled, with its own `uninstall.exe`).
