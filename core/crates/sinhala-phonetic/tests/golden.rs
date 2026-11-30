@@ -26,8 +26,8 @@ fn ambiguous_letters_correct_once_resolved() {
 
 #[test]
 fn implicit_al_lakuna_between_consonants() {
-    assert_eq!(render("amma"), "අම්ම");
-    assert_eq!(render("kth"), "ක්ත්");
+    assert_eq!(render("amma"), "අම්\u{200C}ම");
+    assert_eq!(render("kth"), "ක්\u{200C}ත්");
     assert_eq!(render("mama"), "මම");
 }
 
@@ -50,7 +50,7 @@ fn conjuncts_use_zero_width_joiner() {
     assert_eq!(render("kya"), "ක්\u{200D}ය");
     assert_eq!(render("kri"), "ක්\u{200D}රි");
     // Without a following vowel, `kr` stays two syllables: ක් + ර්.
-    assert_eq!(render("kr"), "ක්ර්");
+    assert_eq!(render("kr"), "ක්\u{200C}ර්");
 }
 
 #[test]
@@ -65,16 +65,30 @@ fn non_key_characters_pass_through() {
 }
 
 #[test]
+fn dead_consonant_carries_zwnj_before_a_consonant() {
+    // The ZWNJ stops Uniscribe from gluing the dead consonant to the next
+    // one, which is what made "ස්ති" one unbreakable cluster for the caret.
+    assert_eq!(render("kma"), "ක්\u{200C}ම");
+    // Word-final dead consonants keep the plain hal kirīma: no joiner needed.
+    assert_eq!(render("k"), "ක්");
+    assert_eq!(render("am"), "අම්");
+    // Separators and pass-through characters are not consonants, so the
+    // hal kirīma stays bare before them.
+    assert!(!render("k k").contains('\u{200C}'));
+    assert!(!render("k1").contains('\u{200C}'));
+}
+
+#[test]
 fn buffer_retracts_whole_keys() {
     let mut p = sinhala_phonetic::Phonetic::new();
     assert_eq!(p.push('a'), "අ");
     assert_eq!(p.push('m'), "අම්");
-    assert_eq!(p.push('m'), "අම්ම්");
-    assert_eq!(p.push('a'), "අම්ම");
+    assert_eq!(p.push('m'), "අම්\u{200C}ම්");
+    assert_eq!(p.push('a'), "අම්\u{200C}ම");
     // Each backspace drops one typed key, so the rendered text can lose more
     // than one code point at a time.
     assert!(p.backspace());
-    assert_eq!(p.render(), "අම්ම්");
+    assert_eq!(p.render(), "අම්\u{200C}ම්");
     assert!(p.backspace());
     assert_eq!(p.render(), "අම්");
     assert!(p.backspace());

@@ -8,7 +8,7 @@
 //! grapheme cluster.
 
 use sinhala_tables::{
-    longest_match, KeyEntry, CONSONANTS, HAL, INDEPENDENT_VOWELS, MARKS, VOWEL_SIGNS,
+    longest_match, KeyEntry, CONSONANTS, HAL, INDEPENDENT_VOWELS, MARKS, VOWEL_SIGNS, ZWNJ,
 };
 
 /// රකාරාංශය: ක + ් + ZWJ + ර, as in ක්‍ර.
@@ -115,6 +115,15 @@ pub fn render(src: &str) -> String {
                 i += glyph_len + sign_len;
             } else {
                 out.push(HAL);
+                // The al-lakuna before another consonant must be followed by a
+                // zero width non-joiner: Uniscribe otherwise clusters the dead
+                // consonant with the next one, the caret cannot be placed
+                // between the letters, and a click inside the pair corrupts
+                // the word when typing continues from mid-cluster. The
+                // non-joiner changes nothing on screen.
+                if longest_match(CONSONANTS, after).is_some() {
+                    out.push(ZWNJ);
+                }
             }
             continue;
         }

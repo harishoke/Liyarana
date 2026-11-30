@@ -10,6 +10,12 @@ pub const HAL: char = '\u{0DCA}';
 /// Zero width joiner, required for rakaransaya and yansaya conjuncts.
 pub const ZWJ: char = '\u{200D}';
 
+/// Zero width non-joiner. A dead consonant before another consonant carries the
+/// al-lakuna, and Uniscribe clusters that pair, so the caret cannot be placed
+/// between the letters. The non-joiner splits the cluster for the caret without
+/// changing the rendering: Sinhala fonts do not join these pairs anyway.
+pub const ZWNJ: char = '\u{200C}';
+
 pub struct KeyEntry {
     pub key: &'static str,
     pub out: &'static str,
