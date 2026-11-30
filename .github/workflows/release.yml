@@ -52,7 +52,7 @@ jobs:
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64 || exit /b 1
-          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib synchronization.lib /SUBSYSTEM:WINDOWS || exit /b 1
+          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp platform\windows\hook\updater.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib winhttp.lib synchronization.lib /SUBSYSTEM:WINDOWS || exit /b 1
 
       - name: Build text service
         shell: cmd
@@ -119,6 +119,10 @@ jobs:
             "choose English and it is plain English again. The language list shows LiyanaSekara",
             "as the Sinhala keyboard, and Ctrl+Alt+L or a double tap of Shift switches for a",
             "single word.",
+            "",
+            "The tray icon now checks for updates on its own: when a newer release exists it",
+            "offers to download and install it, and 'Check for updates...' in its menu does the",
+            "same on demand.",
             "",
             "The installer asks for elevation, because it registers the keyboard and writes",
             "to Program Files."

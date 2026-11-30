@@ -5,7 +5,7 @@
 //! next call on the same handle, which matches how a composition is applied:
 //! immediately, then forgotten.
 
-use std::os::raw::c_void;
+use std::os::raw::{c_char, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::{Engine, Mode, Step};
@@ -175,6 +175,14 @@ pub extern "C" fn sa_abi_version() -> u32 {
     1
 }
 
+/// The crate version this engine was built from, as a NUL terminated UTF-8
+/// string. Lets the Windows host compare itself against a release tag without
+/// a second source of truth for the version.
+#[no_mangle]
+pub extern "C" fn sa_engine_version() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,5 +231,15 @@ mod tests {
         let result = sa_engine_feed_cp(handle, 0x110000);
         assert_eq!(result.kind, StepKind::Consume as u32);
         unsafe { sa_engine_free(handle) };
+    }
+
+    #[test]
+    fn version_matches_the_crate() {
+        let raw = sa_engine_version();
+        assert!(!raw.is_null());
+        let version = unsafe { std::ffi::CStr::from_ptr(raw) }
+            .to_str()
+            .expect("version is UTF-8");
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
     }
 }

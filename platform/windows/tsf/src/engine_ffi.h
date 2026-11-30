@@ -42,6 +42,7 @@ void sa_engine_reset(void* handle);
 std::uint32_t sa_engine_has_composition(void* handle);
 std::uint32_t sa_engine_mode(void* handle);
 std::uint32_t sa_abi_version(void);
+const char* sa_engine_version(void);
 }
 
 namespace liyanasekara {
@@ -67,6 +68,10 @@ class Engine {
     void reset() { sa_engine_reset(handle_); }
 
     static std::uint32_t abi_version() { return sa_abi_version(); }
+
+    // Crate version of the engine, so the host can compare itself against a
+    // release tag. Always valid for the process lifetime.
+    static const char* version() { return sa_engine_version(); }
 
   private:
     void* handle_;

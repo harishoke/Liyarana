@@ -4,25 +4,25 @@ version = 3
 
 [[package]]
 name = "sinhala-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "sinhala-engine",
 ]
 
 [[package]]
 name = "sinhala-engine"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "sinhala-phonetic",
 ]
 
 [[package]]
 name = "sinhala-phonetic"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "sinhala-tables",
 ]
 
 [[package]]
 name = "sinhala-tables"
-version = "0.2.1"
+version = "0.3.0"

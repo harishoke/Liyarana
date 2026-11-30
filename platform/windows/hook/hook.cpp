@@ -43,11 +43,13 @@
 #include <cstdarg>
 #include <cstdio>
 #include <deque>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "composition.h"
 #include "../tsf/src/engine_ffi.h"
+#include "updater.h"
 
 namespace {
 
@@ -57,6 +59,7 @@ constexpr UINT kTrayId = 1;
 constexpr UINT kMenuSinhala = 1;
 constexpr UINT kMenuEnglish = 2;
 constexpr UINT kMenuExit = 3;
+constexpr UINT kMenuUpdate = 4;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -65,6 +68,11 @@ constexpr ULONGLONG kDoubleTapMs = 400;
 // immediate after Win+Space, long enough to stay invisible.
 constexpr UINT kLanguagePollMs = 200;
 constexpr UINT_PTR kLanguageTimer = 1;
+
+// The startup update check waits until after login has settled; the hook does
+// not need it, and it keeps the first seconds of a session quiet.
+constexpr UINT kUpdateCheckDelayMs = 7000;
+constexpr UINT_PTR kUpdateTimer = 2;
 
 constexpr LANGID kSinhalaLang = 0x045B;
 
@@ -160,6 +168,12 @@ HWND g_compose_window = nullptr;
 LANGID g_language = 0;
 bool g_have_language = false;
 
+// The update the last check found, if any. Written on the message loop only.
+bool g_update_available = false;
+bool g_update_busy = false;
+std::wstring g_update_version;
+std::wstring g_update_url;
+
 const wchar_t* TrayTip() {
     return g_enabled ? L"LiyanaSekara: Sinhala (Win+Space for English)"
                      : L"LiyanaSekara: English (Win+Space for Sinhala)";
@@ -175,6 +189,24 @@ void RefreshTray() {
     icon.uID = kTrayId;
     icon.uFlags = NIF_TIP;
     wcscpy_s(icon.szTip, TrayTip());
+    Shell_NotifyIconW(NIM_MODIFY, &icon);
+}
+
+// A balloon is the only window this host shows, and it goes through the tray
+// icon: no focus to steal, no taskbar entry, and focus assist is respected.
+void ShowBalloon(const wchar_t* title, const wchar_t* text) {
+    if (g_pump == nullptr) {
+        return;
+    }
+    NOTIFYICONDATAW icon{};
+    icon.cbSize = sizeof(icon);
+    icon.hWnd = g_pump;
+    icon.uID = kTrayId;
+    icon.uFlags = NIF_INFO;
+    icon.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+    icon.uTimeout = 10000;
+    wcscpy_s(icon.szInfoTitle, title);
+    wcscpy_s(icon.szInfo, text);
     Shell_NotifyIconW(NIM_MODIFY, &icon);
 }
 
@@ -554,14 +586,111 @@ LRESULT CALLBACK MouseProc(int code, WPARAM wparam, LPARAM lparam) {
     return CallNextHookEx(g_mouse_hook, code, wparam, lparam);
 }
 
+// The update flow: a check ends in a balloon, the balloon or the menu starts
+// the download, and the downloaded installer runs elevated. The installer's
+// own script stops this process before it replaces the files.
+
+void RunInstaller(const std::wstring& path) {
+    SHELLEXECUTEINFOW exec{};
+    exec.cbSize = sizeof(exec);
+    exec.lpVerb = L"runas";
+    exec.lpFile = path.c_str();
+    // /SILENT skips the questions but still shows progress, which is the
+    // right amount of ceremony for an update the user just asked for.
+    exec.lpParameters = L"/SILENT";
+    exec.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&exec)) {
+        Log(L"update: launching installer failed error=%lu", GetLastError());
+        ShowBalloon(L"LiyanaSekara", L"Could not start the installer.");
+    }
+}
+
+void AskInstallUpdate() {
+    if (!g_update_available || g_update_busy) {
+        return;
+    }
+    const std::wstring current = liyanasekara::updater::CurrentVersion();
+    const std::wstring question = L"LiyanaSekara " + g_update_version +
+                                   L" is available (you have " + current + L").\n\n"
+                                   L"Download and install it now?";
+    if (MessageBoxW(nullptr, question.c_str(), L"LiyanaSekara update",
+                    MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND) != IDYES) {
+        return;
+    }
+    g_update_busy = true;
+    ShowBalloon(L"LiyanaSekara", L"Downloading the update...");
+    if (!liyanasekara::updater::StartDownload(g_update_url, g_update_version, g_pump)) {
+        g_update_busy = false;
+        ShowBalloon(L"LiyanaSekara", L"Could not start the download.");
+    }
+}
+
+void CheckForUpdates(bool manual) {
+    if (g_update_busy) {
+        return;
+    }
+    g_update_busy = true;
+    if (!liyanasekara::updater::StartCheck(g_pump, manual)) {
+        g_update_busy = false;
+    }
+}
+
+void OnUpdateChecked(WPARAM wparam, LPARAM lparam) {
+    std::unique_ptr<liyanasekara::updater::CheckResult> result(
+        reinterpret_cast<liyanasekara::updater::CheckResult*>(lparam));
+    g_update_busy = false;
+    switch (static_cast<liyanasekara::updater::CheckStatus>(wparam)) {
+        case liyanasekara::updater::CheckStatus::Available:
+            g_update_available = true;
+            g_update_version = result->version;
+            g_update_url = result->url;
+            Log(L"update: %s available", result->version.c_str());
+            ShowBalloon((L"LiyanaSekara " + result->version + L" is available").c_str(),
+                        L"Click here to download and install.");
+            break;
+        case liyanasekara::updater::CheckStatus::UpToDate:
+            Log(L"update: up to date (%s)", result->version.c_str());
+            if (result->manual) {
+                ShowBalloon(L"LiyanaSekara", L"You are up to date.");
+            }
+            break;
+        default:
+            Log(L"update: check failed");
+            if (result->manual) {
+                ShowBalloon(L"LiyanaSekara", L"Could not reach GitHub. Try again later.");
+            }
+            break;
+    }
+}
+
+void OnUpdateDownloaded(WPARAM wparam, LPARAM lparam) {
+    std::unique_ptr<liyanasekara::updater::DownloadResult> result(
+        reinterpret_cast<liyanasekara::updater::DownloadResult*>(lparam));
+    g_update_busy = false;
+    if (static_cast<liyanasekara::updater::DownloadStatus>(wparam) ==
+            liyanasekara::updater::DownloadStatus::Ok &&
+        !result->path.empty()) {
+        Log(L"update: installer at %s", result->path.c_str());
+        RunInstaller(result->path);
+    } else {
+        Log(L"update: download failed");
+        ShowBalloon(L"LiyanaSekara", L"Could not download the update.");
+    }
+}
+
 void ShowTrayMenu() {
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
         return;
     }
+    const std::wstring version_line = L"LiyanaSekara " + liyanasekara::updater::CurrentVersion();
+    AppendMenuW(menu, MF_STRING | MF_DISABLED, 0, version_line.c_str());
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (g_enabled ? MF_CHECKED : 0), kMenuSinhala,
                 L"Sinhala\tCtrl+Alt+L");
     AppendMenuW(menu, MF_STRING | (g_enabled ? 0 : MF_CHECKED), kMenuEnglish, L"English");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kMenuUpdate, L"Check for updates...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit");
 
@@ -580,6 +709,13 @@ void ShowTrayMenu() {
         case kMenuEnglish:
             SetEnabled(false);
             break;
+        case kMenuUpdate:
+            if (g_update_available) {
+                AskInstallUpdate();
+            } else {
+                CheckForUpdates(true);
+            }
+            break;
         case kMenuExit:
             PostMessageW(g_pump, WM_CLOSE, 0, 0);
             break;
@@ -596,13 +732,25 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
         case WM_TIMER:
             if (wparam == kLanguageTimer) {
                 FollowLanguage();
+            } else if (wparam == kUpdateTimer) {
+                // One check per session, a moment after the hook is up.
+                KillTimer(g_pump, kUpdateTimer);
+                CheckForUpdates(false);
             }
+            return 0;
+        case liyanasekara::updater::kMsgChecked:
+            OnUpdateChecked(wparam, lparam);
+            return 0;
+        case liyanasekara::updater::kMsgDownloaded:
+            OnUpdateDownloaded(wparam, lparam);
             return 0;
         case kTrayMessage:
             if (LOWORD(lparam) == WM_LBUTTONUP) {
                 SetEnabled(!g_enabled);
             } else if (LOWORD(lparam) == WM_RBUTTONUP) {
                 ShowTrayMenu();
+            } else if (lparam == NIN_BALLOONUSERCLICK) {
+                AskInstallUpdate();
             }
             return 0;
         case WM_CLOSE:
@@ -724,8 +872,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     // Win+Space.
     FollowLanguage();
     SetTimer(g_pump, kLanguageTimer, kLanguagePollMs, nullptr);
+    SetTimer(g_pump, kUpdateTimer, kUpdateCheckDelayMs, nullptr);
 
-    Log(L"hook ready abi=%u allow_injected=%d verbose=%d", liyanasekara::Engine::abi_version(),
+    Log(L"hook ready abi=%u version=%S allow_injected=%d verbose=%d",
+        liyanasekara::Engine::abi_version(), liyanasekara::Engine::version(),
         g_allow_injected ? 1 : 0, g_verbose ? 1 : 0);
 
     MSG message{};

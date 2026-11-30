@@ -12,6 +12,10 @@
 ;
 ; One icon file next to both executables is deliberate: the hook reads it for the
 ; tray, and the text service points its profile icon at it from its own folder.
+;
+; The tray host updates the app in place by downloading this installer and
+; running it with /SILENT, so both modes are kept in mind below: the wizard the
+; user sees on a manual install, and the quiet path an update takes.
 
 #define MyAppName "LiyanaSekara"
 #define MyAppExeName "liyanasekara-hook.exe"
@@ -33,7 +37,8 @@
 #endif
 
 #define DistDir "..\..\..\dist"
-#define IconFile "..\..\..\assets\brand\liyanasekara.ico"
+#define BrandDir "..\..\..\assets\brand"
+#define IconFile "{#BrandDir}\liyanasekara.ico"
 
 [Setup]
 AppId={#MyAppId}
@@ -43,25 +48,39 @@ AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppUrl}
 AppSupportURL={#MyAppUrl}/issues
+AppUpdatesURL={#MyAppUrl}/releases
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\..\..\installer-out
 OutputBaseFilename={#MyAppName}-{#MyAppVersion}-setup
 SetupIconFile={#IconFile}
+UninstallDisplayName={#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile={#BrandDir}\installer\wizard-large.png
+WizardSmallImageFile={#BrandDir}\installer\wizard-small.png
 PrivilegesRequired=admin
 ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
+MinVersion=10.0
+SetupLogging=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+; The product pages stay in English, matching the rest of the app's interface;
+; only the wording is tailored, the strings themselves are the compiler's.
+WelcomeLabel1=LiyanaSekara Setup
+WelcomeLabel2=This will install [name/ver] on your computer.%n%nChoose Sinhala with Win+Space and any keyboard types Sinhala; Ctrl+Alt+L or a double tap of Shift switches a single word back to English.%n%nIt is recommended that you close all other applications before continuing.%n%nClick Next to continue.
+FinishedHeadingLabel=LiyanaSekara installed
+FinishedLabel1=Setup has finished installing [name/ver] on this computer.%n%nChoose Sinhala with Win+Space to start typing. The tray icon shows the state and checks for updates.
+
 [Tasks]
-Name: "startup"; Description: "Start LiyanaSekara when I sign in"; GroupDescription: "Startup:"
+Name: "startup"; Description: "Start LiyanaSekara when I sign in (recommended)"; GroupDescription: "Startup:"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
@@ -82,6 +101,9 @@ Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: 
 Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tip_x64.dll"""; StatusMsg: "Registering the LiyanaSekara keyboard..."; Flags: runhidden waituntilterminated
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"" -NoRegister -TipDll ""{app}\tip_x64.dll"""; StatusMsg: "Adding LiyanaSekara to the language list..."; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; A silent run is an update the tray host downloaded and launched: the old
+; process was stopped below, so the new one starts again here, as the user.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent
 
 [UninstallRun]
 ; Drop the language entry first: after the DLL is gone the entry would name a
@@ -92,7 +114,7 @@ Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{app}\tip_x64.dll"""; Flags
 [Code]
 { The hook is a single running process; it holds its executable open, so an
   upgrade would fail to replace it. Stopping it is also what the user expects
-  during an install. }
+  during an install, and it is what an in-app update depends on. }
 procedure StopHook();
 var
   ResultCode: Integer;

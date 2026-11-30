@@ -13,3 +13,6 @@ platform/windows/*/build/
 # Installer build outputs (staged files and the compiled setup)
 /dist
 /installer-out
+
+# cl.exe object files that land in the working directory of a build
+*.obj

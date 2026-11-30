@@ -40,10 +40,10 @@ mkdir -p build
     /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 \
     /Fo:build/ /Fd:build/ \
     "/Fe:build/$OUT.exe" \
-    hook.cpp \
+    hook.cpp updater.cpp \
     /link "$REPO_WIN/target/$TRIPLE/release/sinhala_engine.lib" \
     user32.lib kernel32.lib ole32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib \
-    synchronization.lib /SUBSYSTEM:WINDOWS
+    winhttp.lib synchronization.lib /SUBSYSTEM:WINDOWS
 
 # The tray reads the mark from an icon file beside the executable.
 cp "$REPO_MSYS/assets/brand/liyanasekara.ico" build/liyanasekara.ico
