@@ -108,10 +108,10 @@ bool CallRegsvr32(const wchar_t* regsvr32, const wchar_t* dll_path, bool uninsta
     return exit_code == 0;
 }
 
-// Asks TSF which text services it believes exist for si-LK. This is the same
-// enumeration the language settings keyboard list is built from, so a profile
-// listed here is one the user can select.
-void ListProfiles() {
+// Asks TSF which text services it believes exist for a language. This is the
+// same enumeration the language settings keyboard list is built from, so a
+// profile listed here is one the user can select.
+void ListProfiles(LANGID langid) {
     ITfInputProcessorProfiles* profiles = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_ITfInputProcessorProfiles,
@@ -131,9 +131,9 @@ void ListProfiles() {
     }
 
     IEnumTfInputProcessorProfiles* enumerator = nullptr;
-    hr = manager->EnumProfiles(0x045B, &enumerator);
+    hr = manager->EnumProfiles(langid, &enumerator);
     if (FAILED(hr) || enumerator == nullptr) {
-        Report(L"EnumProfiles(si-LK)", hr);
+        Report(L"EnumProfiles", hr);
         manager->Release();
         profiles->Release();
         return;
@@ -162,15 +162,17 @@ void ListProfiles() {
         if ((profile.dwFlags & TF_IPP_FLAG_ENABLED) != 0) {
             wcscat_s(flags, L" enabled");
         }
-        std::wprintf(L"  %s type=%lu langid=0x%04x flags=0x%lx%s %s\n", is_ours ? L"*" : L"-",
-                     profile.dwProfileType, profile.langid, profile.dwFlags, flags,
+        std::wprintf(L"  %s type=%lu langid=0x%04x hkl=0x%08llx flags=0x%lx%s %s\n",
+                     is_ours ? L"*" : L"-", profile.dwProfileType, profile.langid,
+                     static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(profile.hkl)),
+                     profile.dwFlags, flags,
                      description != nullptr ? description : L"(no description)");
         if (description != nullptr) {
             SysFreeString(description);
         }
     }
 
-    std::wprintf(L"si-LK profiles: %u total, %u from Liyarana (%s)\n", total, ours,
+    std::wprintf(L"0x%04x profiles: %u total, %u from Liyarana (%s)\n", langid, total, ours,
                  ours == 1 ? L"the one registered mode" : L"expected 1");
     if (ours != 1) {
         ++Failures;
@@ -213,6 +215,34 @@ void Activate(bool disable) {
             }
         }
         manager->Release();
+    }
+    profiles->Release();
+}
+
+// Enables or disables a raw keyboard-layout profile for this user, the way the
+// language list does when a keyboard is added or removed. A layout left enabled
+// here keeps showing in Win+Space even after every registry entry for it is
+// gone, and only TSF knows where it keeps the flag.
+void SetLayout(bool enable, LANGID langid, HKL hkl) {
+    ITfInputProcessorProfiles* profiles = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_ITfInputProcessorProfiles,
+                                  reinterpret_cast<void**>(&profiles));
+    if (FAILED(hr) || profiles == nullptr) {
+        Report(L"CoCreateInstance(profiles)", hr);
+        return;
+    }
+    ITfInputProcessorProfileMgr* manager = nullptr;
+    hr = profiles->QueryInterface(IID_ITfInputProcessorProfileMgr,
+                                  reinterpret_cast<void**>(&manager));
+    if (SUCCEEDED(hr) && manager != nullptr) {
+        hr = manager->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, langid, CLSID_NULL,
+                                      GUID_NULL, hkl,
+                                      enable ? TF_IPPMF_ENABLEPROFILE : TF_IPPMF_DISABLEPROFILE);
+        Report(enable ? L"EnableProfile(layout)" : L"DisableProfile(layout)", hr);
+        manager->Release();
+    } else {
+        Report(L"QueryInterface(ProfileMgr)", hr);
     }
     profiles->Release();
 }
@@ -353,8 +383,27 @@ int wmain(int argc, wchar_t** argv) {
         return Failures == 0 ? 0 : 1;
     }
 
+    if (action == L"layout") {
+        // registrar.exe layout <langid-hex> <hkl-hex> on|off
+        if (argc < 5) {
+            std::wprintf(L"usage: registrar.exe layout <langid-hex> <hkl-hex> on|off\n");
+            return 2;
+        }
+        const LANGID langid = static_cast<LANGID>(wcstoul(argv[2], nullptr, 16));
+        const HKL hkl = reinterpret_cast<HKL>(static_cast<uintptr_t>(wcstoul(argv[3], nullptr, 16)));
+        SetLayout(wcscmp(argv[4], L"on") == 0, langid, hkl);
+        if (uninit) {
+            CoUninitialize();
+        }
+        return Failures == 0 ? 0 : 1;
+    }
+
     if (action == L"profiles") {
-        ListProfiles();
+        LANGID langid = 0x045B;
+        if (argc > 2) {
+            langid = static_cast<LANGID>(wcstoul(argv[2], nullptr, 16));
+        }
+        ListProfiles(langid);
         if (uninit) {
             CoUninitialize();
         }
