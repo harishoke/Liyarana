@@ -27,7 +27,9 @@ constexpr wchar_t kClsid[] = L"{A7C3F1D2-5B41-4E8C-9F60-2D8B4E1A7C33}";
 const CLSID kClsidValue = {
     0xA7C3F1D2, 0x5B41, 0x4E8C, {0x9F, 0x60, 0x2D, 0x8B, 0x4E, 0x1A, 0x7C, 0x33}};
 
-// The two language profiles the text service registers.
+// The two language profiles the text service knows: the one it registers, and
+// the one older builds registered before the FM Abhaya mode existed, kept so
+// cleanup and the enable check can still name it.
 const GUID kProfileUnicode = {
     0x6E1B9A40, 0x2C77, 0x4B0E, {0x8F, 0x51, 0x9A, 0x3C, 0x5D, 0x2E, 0x7B, 0x10}};
 const GUID kProfileFmAbhaya = {
@@ -169,8 +171,8 @@ void ListProfiles() {
     }
 
     std::wprintf(L"si-LK profiles: %u total, %u from Liyarana (%s)\n", total, ours,
-                 ours == 2 ? L"both modes listed" : L"expected 2");
-    if (ours != 2) {
+                 ours == 1 ? L"the one registered mode" : L"expected 1");
+    if (ours != 1) {
         ++Failures;
     }
 
@@ -179,11 +181,9 @@ void ListProfiles() {
     profiles->Release();
 }
 
-// Switches the whole session to one of our profiles, the way the language bar
-// does, so testing does not depend on the Win+Space shortcut being noticed.
-void Activate(bool fm_abhaya, bool disable) {
-    const GUID& profile_guid = fm_abhaya ? kProfileFmAbhaya : kProfileUnicode;
-
+// Switches the whole session to our profile, the way the language bar does, so
+// testing does not depend on the Win+Space shortcut being noticed.
+void Activate(bool disable) {
     ITfInputProcessorProfiles* profiles = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_ITfInputProcessorProfiles,
@@ -199,7 +199,7 @@ void Activate(bool fm_abhaya, bool disable) {
         const DWORD flags =
             TF_IPPMF_FORSESSION | (disable ? TF_IPPMF_DISABLEPROFILE : TF_IPPMF_ENABLEPROFILE);
         hr = manager->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, 0x045B, kClsidValue,
-                                      profile_guid, nullptr, flags);
+                                      kProfileUnicode, nullptr, flags);
         Report(disable ? L"DisableProfile(FORSESSION)" : L"ActivateProfile(FORSESSION)", hr);
 
         TF_INPUTPROCESSORPROFILE active{};
@@ -217,10 +217,10 @@ void Activate(bool fm_abhaya, bool disable) {
     profiles->Release();
 }
 
-// Enables both language profiles for the current user and makes the Unicode one
-// the language default. ctfmon only hands keystrokes to a profile it has enabled
-// here: the HKLM registration alone is enough for the profile to be enumerated
-// and activated, but not for key events to be routed to it.
+// Enables the language profile for the current user and makes it the language
+// default. ctfmon only hands keystrokes to a profile it has enabled here: the
+// HKLM registration alone is enough for the profile to be enumerated and
+// activated, but not for key events to be routed to it.
 void EnableProfiles() {
     ITfInputProcessorProfiles* profiles = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
@@ -236,7 +236,6 @@ void EnableProfiles() {
         const GUID* guid;
     } entries[] = {
         {L"EnableLanguageProfile(Unicode)", &kProfileUnicode},
-        {L"EnableLanguageProfile(FM Abhaya)", &kProfileFmAbhaya},
     };
     for (const auto& entry : entries) {
         hr = profiles->EnableLanguageProfile(kClsidValue, 0x045B, *entry.guid, TRUE);
@@ -251,6 +250,10 @@ void EnableProfiles() {
             }
         }
     }
+
+    // A profile registered by an older build and since dropped would still be
+    // enumerated, so it is explicitly disabled here.
+    profiles->EnableLanguageProfile(kClsidValue, 0x045B, kProfileFmAbhaya, FALSE);
 
     hr = profiles->SetDefaultLanguageProfile(0x045B, kClsidValue, kProfileUnicode);
     Report(L"SetDefaultLanguageProfile", hr);
@@ -269,11 +272,8 @@ void EnableProfiles() {
     if (SUCCEEDED(hr)) {
         const bool unicode_default = IsEqualCLSID(default_clsid, kClsidValue) &&
                                      IsEqualGUID(default_guid, kProfileUnicode);
-        const bool fm_default = IsEqualCLSID(default_clsid, kClsidValue) &&
-                                IsEqualGUID(default_guid, kProfileFmAbhaya);
         std::wprintf(L"%-34s %s\n", L"default profile for si-LK",
-                     unicode_default ? L"Liyarana (Unicode)"
-                                     : (fm_default ? L"Liyarana (FM Abhaya)" : L"not ours"));
+                     unicode_default ? L"Liyarana (Unicode)" : L"not ours");
         if (!unicode_default) {
             ++Failures;
         }
@@ -338,7 +338,7 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (action == L"deactivate") {
-        Activate(false, true);
+        Activate(true);
         if (uninit) {
             CoUninitialize();
         }
@@ -346,7 +346,7 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     if (action == L"activate") {
-        Activate(argc > 2 && std::wstring(argv[2]) == L"fm", false);
+        Activate(false);
         if (uninit) {
             CoUninitialize();
         }

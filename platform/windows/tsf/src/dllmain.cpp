@@ -141,24 +141,17 @@ HRESULT RegisterProfiles(const std::wstring& icon_path) {
     hr = profiles->QueryInterface(IID_ITfInputProcessorProfileMgr,
                                   reinterpret_cast<void**>(&manager));
     if (SUCCEEDED(hr) && manager != nullptr) {
-        struct ProfileSpec {
-            const GUID* guid;
-            const wchar_t* description;
-        };
-        const ProfileSpec specs[] = {
-            {&GUID_ProfileUnicode, kProfileDescUnicode},
-            {&GUID_ProfileFmAbhaya, kProfileDescFmAbhaya},
-        };
-        for (const auto& spec : specs) {
-            manager->RegisterProfile(CLSID_TextService, kLangIdSinhala, *spec.guid,
-                                     spec.description,
-                                     static_cast<ULONG>(wcslen(spec.description)),
-                                     icon_path.c_str(), static_cast<ULONG>(icon_path.size()), 0,
-                                     nullptr, /* hklsubstitute */
-                                     0,       /* dwPreferredLayout */
-                                     TRUE,    /* enabled by default */
-                                     0);      /* dwFlags */
-        }
+        // One profile: the FM Abhaya mode is not wired yet (P2), so a second
+        // profile here would show a second, identical Sinhala keyboard. The
+        // legacy profile comes back with the mode that needs it.
+        manager->RegisterProfile(CLSID_TextService, kLangIdSinhala, GUID_ProfileUnicode,
+                                 kProfileDescUnicode,
+                                 static_cast<ULONG>(wcslen(kProfileDescUnicode)),
+                                 icon_path.c_str(), static_cast<ULONG>(icon_path.size()), 0,
+                                 nullptr, /* hklsubstitute */
+                                 0,       /* dwPreferredLayout */
+                                 TRUE,    /* enabled by default */
+                                 0);      /* dwFlags */
         manager->Release();
     }
 
@@ -244,6 +237,8 @@ HRESULT RevokeProfiles() {
     if (SUCCEEDED(profiles->QueryInterface(IID_ITfInputProcessorProfileMgr,
                                            reinterpret_cast<void**>(&manager))) &&
         manager != nullptr) {
+        // The FM Abhaya profile is still revoked: builds before it was dropped
+        // from registration may have left it behind.
         manager->UnregisterProfile(CLSID_TextService, kLangIdSinhala, GUID_ProfileUnicode, 0);
         manager->UnregisterProfile(CLSID_TextService, kLangIdSinhala, GUID_ProfileFmAbhaya, 0);
         manager->Release();

@@ -11,14 +11,18 @@
 #   HKCU\Control Panel\International\User Profile\<tag>, one value per input
 #   method, so the entry is written there and verified straight afterwards.
 #
-# The plain keyboard-layout entry is removed at the same time, leaving one
-# keyboard under Sinhala. Two entries would put an extra stop between Sinhala and
-# English on Win+Space, and the layout entry is the one with no name to show.
+# The plain keyboard-layout entry is removed at the same time, both from the
+# language list and from the preload list, leaving one keyboard under Sinhala.
+# Two entries would put an extra stop between Sinhala and English on Win+Space,
+# and the layout entry is the one with no name to show.
 #
 # The input path still runs in the keyboard hook, not in the text service, so
 # nothing here changes how typing behaves. The hook only asks which language the
-# keyboard is in, and it needs that answer to stay 0x045B, which is why the
-# layout id stays in place and keeps pointing at the US layout.
+# keyboard is in, and it needs that answer to stay 0x045B. The Substitutes entry
+# alone keeps that answer: when the Si language is active, Windows resolves its
+# default layout id 0000045b through Substitutes to the US layout, so the thread
+# HKL keeps langid 0x045B while every physical key still means what it means in
+# English, which is what the hook expects: it decides the character itself.
 #
 # Windows reads the list when the language bar starts, so a sign-out (or a
 # restart of ctfmon) may be needed before the change is visible.
@@ -94,12 +98,26 @@ function Add-PreloadEntry([string] $id) {
     Set-ItemProperty -Path $preloadPath -Name ([string]$next) -Value $id
 }
 
+function Remove-PreloadEntry([string] $id) {
+    # A layout sitting in the preload list but owned by no language shows up in
+    # Win+Space as its own keyboard, which is the second Sinhala entry this
+    # script is here to prevent. The Substitutes entry stays, so the hook still
+    # sees langid 0x045B.
+    $preloadPath = Join-Path $layoutRoot 'Preload'
+    if (-not (Test-Path $preloadPath)) { return }
+    $entries = (Get-ItemProperty -Path $preloadPath).PSObject.Properties |
+        Where-Object { $_.Name -match '^\d+$' -and $_.Value -eq $id }
+    foreach ($entry in $entries) {
+        Remove-ItemProperty -Path $preloadPath -Name $entry.Name
+    }
+}
+
 function Set-LayoutEntry {
     # One layout id, substituted to the US layout. Windows then answers 0x045B for
     # the language while every physical key still means what it means in English,
     # which is what the hook expects: it decides the character itself.
     Add-PreloadEntry '00000409'
-    Add-PreloadEntry $layoutId
+    Remove-PreloadEntry $layoutId
 
     $substitutesPath = Join-Path $layoutRoot 'Substitutes'
     if (-not (Test-Path $substitutesPath)) { New-Item -Path $substitutesPath | Out-Null }
@@ -127,8 +145,13 @@ function Test-Result([string] $tip, [string] $backup) {
     }
     $preload = (Get-ItemProperty -Path (Join-Path $layoutRoot 'Preload')).PSObject.Properties |
         Where-Object { $_.Name -match '^\d+$' } | ForEach-Object { $_.Value }
-    if (-not ($preload -contains '00000409') -or -not ($preload -contains $layoutId)) {
+    if (-not ($preload -contains '00000409')) {
         Write-Warning 'the keyboard layout list lost an entry'
+        Restore-Backup $backup
+        return $false
+    }
+    if ($preload -contains $layoutId) {
+        Write-Warning 'the plain Sinhala layout still has a preload entry'
         Restore-Backup $backup
         return $false
     }
@@ -153,6 +176,9 @@ if ($Remove) {
         Remove-ItemProperty -Path $profileKey -Name $tipId -ErrorAction SilentlyContinue
         Set-ItemProperty -Path $profileKey -Name ($langId + ':' + $layoutId) -Value 1 -Type DWord
     }
+    # Stock Sinhala again: the plain layout takes over, so it needs its preload
+    # entry back.
+    Add-PreloadEntry $layoutId
     Write-Output 'the language list no longer offers Liyarana'
     exit 0
 }
