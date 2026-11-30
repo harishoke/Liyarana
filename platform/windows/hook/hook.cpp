@@ -14,6 +14,13 @@
 // retyping it: delete what was written, type the new text. Injected events carry a
 // marker so this process's own output never re-enters the engine.
 //
+// The rewrite is only exact while the caret has not moved. A click can place the
+// caret anywhere - inside another word above all - and no keystroke announces
+// that, so a mouse hook drops the open composition on every button press before
+// the application moves the caret: the pending deletes can then never land in
+// text that is not ours, which is what used to eat the letters of a word the
+// user clicked into.
+//
 // A composition belongs to the window it was typed into. When the focus moves the
 // pending word is dropped, because the characters it describes are in the window
 // the user left and replacing them would edit the one they moved to.
@@ -39,6 +46,7 @@
 #include <string>
 #include <vector>
 
+#include "composition.h"
 #include "../tsf/src/engine_ffi.h"
 
 namespace {
@@ -121,7 +129,9 @@ double Milliseconds(ULONGLONG ticks) {
 }
 
 liyanasekara::Engine* g_engine = nullptr;
+liyanasekara::Composition* g_composition = nullptr;
 HHOOK g_hook = nullptr;
+HHOOK g_mouse_hook = nullptr;
 HWND g_pump = nullptr;
 std::deque<RenderJob> g_jobs;
 bool g_enabled = true;
@@ -138,10 +148,8 @@ bool g_verbose = false;
 bool g_shift_tap_pending = false;
 ULONGLONG g_last_shift_up = 0;
 
-// What the open composition reads as in the document right now. Keeping the text
-// rather than a count lets a keystroke touch only the part that changed.
-std::wstring g_shown;
-
+// What the open composition reads as in the document right now lives in the
+// Composition object; the host only owns the queue of edits still to inject.
 
 // The window the open composition was typed into. Its characters are in that
 // window's text, so once the focus moves they are no longer ours to rewrite.
@@ -168,30 +176,6 @@ void RefreshTray() {
     icon.uFlags = NIF_TIP;
     wcscpy_s(icon.szTip, TrayTip());
     Shell_NotifyIconW(NIM_MODIFY, &icon);
-}
-
-void TypeText(const std::wstring& text) {
-    if (text.empty()) {
-        return;
-    }
-    std::vector<INPUT> events;
-    events.reserve(text.size() * 2);
-    for (wchar_t unit : text) {
-        INPUT down{};
-        down.type = INPUT_KEYBOARD;
-        down.ki.wScan = unit;
-        down.ki.dwFlags = KEYEVENTF_UNICODE;
-        down.ki.dwExtraInfo = kOwnEvent;
-        INPUT up = down;
-        up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
-        up.ki.dwExtraInfo = kOwnEvent;
-        events.push_back(down);
-        events.push_back(up);
-    }
-    const UINT sent = SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
-    if (sent != events.size()) {
-        Log(L"type: SendInput %u of %zu, error=%lu", sent, events.size(), GetLastError());
-    }
 }
 
 // Deletes and the text that replaces them go out together, so the application
@@ -273,33 +257,36 @@ void QueueRender(size_t deletes, const std::wstring& text) {
     PostRender();
 }
 
-// Queues the engine's answer for rendering. Compose replaces what is on screen,
-// Commit replaces it and closes the word, Consume and PassThrough change nothing.
-void ApplyStep(SinhalaResult result) {
-    if (result.kind != SA_COMPOSE && result.kind != SA_COMMIT) {
+// Queues a composition step for rendering. Compose replaces what is on screen,
+// Commit replaces it and closes the word, app_key is never queued at all.
+void QueueStep(const liyanasekara::EditStep& step) {
+    if (step.app_key) {
         return;
     }
-    const std::wstring text(reinterpret_cast<const wchar_t*>(result.utf16), result.len);
+    QueueRender(step.deletes, step.text);
+}
 
-    // Only the tail that actually changed is rewritten. Chrome, Notepad and our own
-    // test window all remove one UTF-16 unit per backspace, even inside a Sinhala
-    // cluster, so counting units keeps the removal exact: a keystroke that grows the
-    // word types one or two characters, and one that changes the last letter removes
-    // one and types one, instead of rebuilding the whole word.
-    size_t prefix = 0;
-    while (prefix < g_shown.size() && prefix < text.size() && g_shown[prefix] == text[prefix]) {
-        ++prefix;
+// Drops a composition without touching the screen, for a caret that moved or a
+// focus that left. Retyping it would be wrong: the characters it describes are
+// no longer at the caret, and the backspaces that would replace them delete
+// text in whatever word now has the cursor.
+void DropComposition(const wchar_t* reason, bool cancel_shift_tap) {
+    if (g_engine == nullptr) {
+        return;
     }
-    // Never split a surrogate pair between what stays and what is replaced.
-    if (prefix > 0 && prefix < g_shown.size() && g_shown[prefix - 1] >= 0xD800 &&
-        g_shown[prefix - 1] <= 0xDBFF) {
-        --prefix;
+    if (!g_composition->Open() && g_jobs.empty()) {
+        return;
     }
-    const size_t deletes = g_shown.size() - prefix;
-    const std::wstring typed = text.substr(prefix);
-
-    g_shown = result.kind == SA_COMMIT ? std::wstring() : text;
-    QueueRender(deletes, typed);
+    g_composition->Drop();
+    // Edits still queued describe the old caret; after the caret moves they
+    // would delete somewhere else, so they never go out.
+    g_jobs.clear();
+    if (cancel_shift_tap) {
+        g_shift_tap_pending = false;
+    }
+    if (g_verbose) {
+        Log(L"dropped composition: %s", reason);
+    }
 }
 
 // The window that has the keyboard. Asking for the focused *control* would catch a
@@ -308,36 +295,22 @@ void ApplyStep(SinhalaResult result) {
 // callback that can wait on the other application.
 HWND FocusedWindow() { return GetForegroundWindow(); }
 
-// Drops a composition left behind by a focus change, without touching the screen.
-// Retyping it would be wrong: the characters it describes are in the window the
-// user left, and the backspaces that would replace them delete text in whatever
-// window has the keyboard now.
+// Drops a composition left behind by a focus change.
 void DropStaleComposition() {
     const HWND focus = FocusedWindow();
     if (focus == g_compose_window) {
         return;
     }
     g_compose_window = focus;
-    if (g_engine == nullptr) {
-        return;
-    }
-    if (!g_engine->has_composition() && g_shown.empty() && g_jobs.empty()) {
-        return;
-    }
-    g_engine->reset();
-    g_shown.clear();
-    g_jobs.clear();
-    if (g_verbose) {
-        Log(L"dropped composition: focus moved");
-    }
+    DropComposition(L"focus moved", false);
 }
 
 void FlushComposition() {
     DropStaleComposition();
-    if (g_engine == nullptr || !g_engine->has_composition()) {
+    if (g_engine == nullptr || !g_composition->Open()) {
         return;
     }
-    ApplyStep(g_engine->flush());
+    QueueStep(g_composition->Flush());
 }
 
 // `quiet` is used when the change comes from the input language itself: Windows
@@ -517,11 +490,11 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     }
 
     if (vk == VK_BACK) {
-        SinhalaResult result = g_engine->backspace();
-        if (result.kind == SA_PASSTHROUGH) {
+        const liyanasekara::EditStep step = g_composition->Backspace();
+        if (step.app_key) {
             return CallNextHookEx(g_hook, code, wparam, lparam);
         }
-        ApplyStep(result);
+        QueueStep(step);
         return 1;
     }
 
@@ -537,20 +510,40 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         return CallNextHookEx(g_hook, code, wparam, lparam);
     }
 
-    SinhalaResult result = g_engine->feed(static_cast<std::uint32_t>(ch));
+    // Feed covers both cases: a letter extends the word, anything else commits
+    // it and rides along, and with no word open the symbol is typed as itself
+    // so ASCII digits and punctuation stay ASCII instead of reaching the
+    // Sinhala layout.
+    const liyanasekara::EditStep step = g_composition->Feed(ch);
     if (g_verbose) {
-        Log(L"key vk=0x%02lX ch=%lc step=%lu len=%zu typed=%zu", vk, ch, result.kind,
-            result.len, g_shown.size());
+        Log(L"key vk=0x%02lX ch=%lc deletes=%zu typed=%zu app=%d shown=%zu", vk, ch,
+            step.deletes, step.text.size(), step.app_key ? 1 : 0,
+            g_composition->Shown().size());
     }
-    if (result.kind == SA_PASSTHROUGH) {
-        // Nothing is composed, but the key is still ours: type the ASCII symbol
-        // ourselves instead of handing it to the layout. Otherwise a period alone
-        // would come out as Sinhala punctuation and digits as Sinhala numerals.
-        TypeText(std::wstring(1, ch));
-        return 1;
-    }
-    ApplyStep(result);
+    QueueStep(step);
     return 1;
+}
+
+// Any button press can move the caret - into another word, another field,
+// another window - and nothing that follows will tell us where it went. The
+// open composition is dropped here, before the application processes the
+// click, so no queued delete can land in text that is not ours. The characters
+// already typed stay in the document as they are.
+LRESULT CALLBACK MouseProc(int code, WPARAM wparam, LPARAM lparam) {
+    if (code != HC_ACTION) {
+        return CallNextHookEx(g_mouse_hook, code, wparam, lparam);
+    }
+    switch (wparam) {
+        case WM_LBUTTONDOWN:
+        case WM_RBUTTONDOWN:
+        case WM_MBUTTONDOWN:
+        case WM_XBUTTONDOWN:
+            DropComposition(L"mouse", true);
+            break;
+        default:
+            break;
+    }
+    return CallNextHookEx(g_mouse_hook, code, wparam, lparam);
 }
 
 void ShowTrayMenu() {
@@ -693,6 +686,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         Log(L"engine creation failed");
         return 1;
     }
+    g_composition = new (std::nothrow) liyanasekara::Composition(*g_engine);
+    if (g_composition == nullptr) {
+        Log(L"composition state creation failed");
+        return 1;
+    }
 
     if (!CreatePumpWindow(instance)) {
         Log(L"pump window creation failed error=%lu", GetLastError());
@@ -701,7 +699,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
 
     g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardProc, instance, 0);
     if (g_hook == nullptr) {
-        Log(L"SetWindowsHookEx failed error=%lu", GetLastError());
+        Log(L"SetWindowsHookEx(keyboard) failed error=%lu", GetLastError());
+        return 1;
+    }
+
+    g_mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, MouseProc, instance, 0);
+    if (g_mouse_hook == nullptr) {
+        Log(L"SetWindowsHookEx(mouse) failed error=%lu", GetLastError());
+        UnhookWindowsHookEx(g_hook);
         return 1;
     }
 
@@ -721,6 +726,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         DispatchMessageW(&message);
     }
 
+    UnhookWindowsHookEx(g_mouse_hook);
     UnhookWindowsHookEx(g_hook);
     timeEndPeriod(1);
     Log(L"hook stopped");

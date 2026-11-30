@@ -84,6 +84,12 @@ platform/windows/tsf/build.sh x64           # produces build/tip_x64.dll
 platform/windows/tsf/build/tip_smoke.exe    # COM object smoke test, no registration
 ```
 
+The hook's typing bookkeeping has its own stress test: `platform/windows/hook/test/stress.cpp`
+runs the composition state machine against a simulated document next to a reference model that
+rewrites whole words, so any divergence in the tail-only diff is a failure. It covers the
+reported mid-word click bug at every caret position and fuzzes 60 000 keystrokes; CI runs it on
+every push.
+
 Registering the service writes under HKLM and needs an elevated shell:
 
 ```
