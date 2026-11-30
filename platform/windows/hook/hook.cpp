@@ -463,6 +463,14 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         return CallNextHookEx(g_hook, code, wparam, lparam);
     }
 
+    // The language is read here, on the key itself, and not only from the poll:
+    // Win+Space takes effect before the first letter arrives, and a 200 ms poll
+    // would still be in the old state - so the first letter of a language switch
+    // came out in the language the user just left. The check is cheap
+    // (GetKeyboardLayout on the foreground thread) and the poll stays for the
+    // tray tooltip when no key is typed.
+    FollowLanguage();
+
     // Any other key cancels a pending Shift tap.
     if (vk != VK_SHIFT && vk != VK_LSHIFT && vk != VK_RSHIFT) {
         g_shift_tap_pending = false;
