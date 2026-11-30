@@ -1,4 +1,4 @@
-; Windows installer for Liyarana, compiled with Inno Setup by
+; Windows installer for LiyanaSekara, compiled with Inno Setup by
 ; .github/workflows/release.yml on a tag.
 ;
 ; Everything it installs is staged in dist\ by that workflow: the hook host, the
@@ -13,10 +13,10 @@
 ; One icon file next to both executables is deliberate: the hook reads it for the
 ; tray, and the text service points its profile icon at it from its own folder.
 
-#define MyAppName "Liyarana"
-#define MyAppExeName "liyarana-hook.exe"
-#define MyAppPublisher "Liyarana"
-#define MyAppUrl "https://github.com/harishoke/liyarana"
+#define MyAppName "LiyanaSekara"
+#define MyAppExeName "liyanasekara-hook.exe"
+#define MyAppPublisher "LiyanaSekara"
+#define MyAppUrl "https://github.com/harishoke/liyanasekara"
 #define MyAppId "{{B7E4D1C9-3A2F-4E58-9C61-7D2A5F8B0E34}"
 
 #ifndef MyAppVersion
@@ -33,7 +33,7 @@
 #endif
 
 #define DistDir "..\..\..\dist"
-#define IconFile "..\..\..\assets\brand\liyarana.ico"
+#define IconFile "..\..\..\assets\brand\liyanasekara.ico"
 
 [Setup]
 AppId={#MyAppId}
@@ -61,12 +61,12 @@ ArchitecturesInstallIn64BitMode={#Arch}
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "startup"; Description: "Start Liyarana when I sign in"; GroupDescription: "Startup:"
+Name: "startup"; Description: "Start LiyanaSekara when I sign in"; GroupDescription: "Startup:"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#DistDir}\liyarana-hook.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#DistDir}\liyarana.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#DistDir}\liyanasekara-hook.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#DistDir}\liyanasekara.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\tip_x64.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\enable-input.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -79,8 +79,8 @@ Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: 
 [Run]
 ; The service has to be registered before the language list can name it, so this
 ; order matters. {sys} is System32 because the install is 64-bit.
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tip_x64.dll"""; StatusMsg: "Registering the Liyarana keyboard..."; Flags: runhidden waituntilterminated
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"" -NoRegister -TipDll ""{app}\tip_x64.dll"""; StatusMsg: "Adding Liyarana to the language list..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tip_x64.dll"""; StatusMsg: "Registering the LiyanaSekara keyboard..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"" -NoRegister -TipDll ""{app}\tip_x64.dll"""; StatusMsg: "Adding LiyanaSekara to the language list..."; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]

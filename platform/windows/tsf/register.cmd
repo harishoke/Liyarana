@@ -18,6 +18,6 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo Liyarana registered: 64-bit and 32-bit text services.
+echo LiyanaSekara registered: 64-bit and 32-bit text services.
 endlocal
 exit /b 0

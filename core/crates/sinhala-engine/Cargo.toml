@@ -1,6 +1,6 @@
 [package]
 name = "sinhala-engine"
-description = "Mode router and C ABI for the Liyarana input engine"
+description = "Mode router and C ABI for the LiyanaSekara input engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

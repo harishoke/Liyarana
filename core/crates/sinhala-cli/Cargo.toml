@@ -1,6 +1,6 @@
 [package]
 name = "sinhala-cli"
-description = "Headless harness for the Liyarana engine"
+description = "Headless harness for the LiyanaSekara engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -53,4 +53,6 @@ mkdir -p build
     uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib \
     bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib
 
+cp "$REPO_MSYS/assets/brand/liyanasekara.ico" build/liyanasekara.ico
+
 echo "built build/$OUT.dll"

@@ -2,10 +2,10 @@
 // did from inside somebody else's process, where there is no console.
 #pragma once
 
-namespace liyarana {
+namespace liyanasekara {
 
-// Appends one timestamped line to %LOCALAPPDATA%\Liyarana\tip-<pid>.log.
+// Appends one timestamped line to %LOCALAPPDATA%\LiyanaSekara\tip-<pid>.log.
 // Best effort: failing to log must never disturb typing.
 void LogLine(const wchar_t* format, ...);
 
-}  // namespace liyarana
+}  // namespace liyanasekara

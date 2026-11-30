@@ -10,9 +10,9 @@
 
 #include <string>
 
-#include "liyarana.h"
+#include "liyanasekara.h"
 
-namespace liyarana {
+namespace liyanasekara {
 
 const CLSID CLSID_TextService = {
     0xA7C3F1D2,
@@ -110,7 +110,7 @@ void DeleteTree(HKEY root, const wchar_t* subkey) {
 }
 
 HRESULT RegisterComServer(const std::wstring& dll_path) {
-    HRESULT hr = SetValue(HKEY_LOCAL_MACHINE, kClsidKey, nullptr, L"Liyarana Sinhala Text Service");
+    HRESULT hr = SetValue(HKEY_LOCAL_MACHINE, kClsidKey, nullptr, L"LiyanaSekara Sinhala Text Service");
     if (FAILED(hr)) {
         return hr;
     }
@@ -262,7 +262,7 @@ std::wstring ProfileIconPath(const std::wstring& dll_path) {
     if (slash == std::wstring::npos) {
         return dll_path;
     }
-    const std::wstring icon = dll_path.substr(0, slash + 1) + L"liyarana.ico";
+    const std::wstring icon = dll_path.substr(0, slash + 1) + L"liyanasekara.ico";
     return GetFileAttributesW(icon.c_str()) == INVALID_FILE_ATTRIBUTES ? dll_path : icon;
 }
 
@@ -296,13 +296,13 @@ HRESULT RegisterServer(bool install) {
     return hr;
 }
 
-}  // namespace liyarana
+}  // namespace liyanasekara
 
 extern "C" {
 
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
-        liyarana::g_instance = instance;
+        liyanasekara::g_instance = instance;
         DisableThreadLibraryCalls(instance);
     }
     return TRUE;
@@ -313,22 +313,22 @@ HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID riid, void** ppv) {
         return E_INVALIDARG;
     }
     *ppv = nullptr;
-    if (!IsEqualCLSID(clsid, liyarana::CLSID_TextService)) {
+    if (!IsEqualCLSID(clsid, liyanasekara::CLSID_TextService)) {
         return CLASS_E_CLASSNOTAVAILABLE;
     }
-    return liyarana::g_class_factory.QueryInterface(riid, ppv);
+    return liyanasekara::g_class_factory.QueryInterface(riid, ppv);
 }
 
 HRESULT WINAPI DllCanUnloadNow() {
-    return liyarana::g_object_count == 0 ? S_OK : S_FALSE;
+    return liyanasekara::g_object_count == 0 ? S_OK : S_FALSE;
 }
 
 HRESULT WINAPI DllRegisterServer() {
-    return liyarana::RegisterServer(true);
+    return liyanasekara::RegisterServer(true);
 }
 
 HRESULT WINAPI DllUnregisterServer() {
-    return liyarana::RegisterServer(false);
+    return liyanasekara::RegisterServer(false);
 }
 
 }  // extern "C"

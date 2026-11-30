@@ -5,7 +5,7 @@
 #include <cstdarg>
 #include <cstdio>
 
-namespace liyarana {
+namespace liyanasekara {
 namespace {
 
 HANDLE g_file = INVALID_HANDLE_VALUE;
@@ -24,7 +24,7 @@ HANDLE LogFile() {
     if (length == 0 || length >= MAX_PATH) {
         return INVALID_HANDLE_VALUE;
     }
-    wcscat_s(directory, L"\\Liyarana");
+    wcscat_s(directory, L"\\LiyanaSekara");
     CreateDirectoryW(directory, nullptr);
 
     wchar_t path[MAX_PATH] = {};
@@ -66,4 +66,4 @@ void LogLine(const wchar_t* format, ...) {
     WriteFile(file, line, static_cast<DWORD>(line_length * sizeof(wchar_t)), &written, nullptr);
 }
 
-}  // namespace liyarana
+}  // namespace liyanasekara

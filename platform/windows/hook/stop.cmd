@@ -1,3 +1,3 @@
 @echo off
-taskkill /IM liyarana-hook.exe /F >nul 2>&1
-echo Liyarana input host stopped.
+taskkill /IM liyanasekara-hook.exe /F >nul 2>&1
+echo LiyanaSekara input host stopped.

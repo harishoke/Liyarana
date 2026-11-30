@@ -1,4 +1,4 @@
-//! Mode router for the Liyarana input engine.
+//! Mode router for the LiyanaSekara input engine.
 //!
 //! Holds no Windows types and no UI. The TSF shim feeds keystrokes in and applies
 //! the returned [`Step`] to its composition range.

@@ -1,6 +1,6 @@
 [package]
 name = "sinhala-tables"
-description = "Static key tables for the Liyarana phonetic input scheme"
+description = "Static key tables for the LiyanaSekara phonetic input scheme"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,4 +1,4 @@
-# Liyarana — Sinhala Keyboard for Windows
+# LiyanaSekara — Sinhala Keyboard for Windows
 
 Plan for a Windows 10/11 Sinhala input method: a real TSF text service that appears under
 **Settings → Time & language → Language & region → Sinhala → Keyboards**, with three input modes
@@ -45,7 +45,7 @@ run.
 ## 3. Repository layout
 
 ```
-liyarana_space/
+liyanasekara_space/
   core/                          Rust workspace, zero Windows deps
     crates/
       sinhala-tables/            font profiles + phonetic scheme, data-driven
@@ -236,11 +236,11 @@ Roughly 4–6 months solo. P2's table fidelity is the schedule risk, not the Win
   `ITfKeyEventSink`, `ITfCompositionSink` (`test/tip_smoke.cpp`).
 - Registration: `registrar.exe verify` passes; the CLSID and both profiles exist in
   the 64-bit and `Wow6432Node` views; `registrar.exe profiles` lists
-  `Liyarana (Unicode)` and `Liyarana (FM Abhaya)` under `si-LK`.
+  `LiyanaSekara (Unicode)` and `LiyanaSekara (FM Abhaya)` under `si-LK`.
 
 ### Open defect: keystrokes never reach the text service
 
-Evidence, from `%LOCALAPPDATA%\Liyarana\tip-<pid>.log`:
+Evidence, from `%LOCALAPPDATA%\LiyanaSekara\tip-<pid>.log`:
 
 ```
 keysink setfocus foreground=1
@@ -265,7 +265,7 @@ Fixed along the way, both real:
 
 ### Next hypothesis
 
-Only two TFCAT categories were registered. The previous Liyarana build registered
+Only two TFCAT categories were registered. The previous LiyanaSekara build registered
 eight (its own `registrar.log`: `TIP_KEYBOARD`, `UIELEMENTENABLED`,
 `IMMERSIVESUPPORT`, `SYSTRAYSUPPORT`, `INPUTMODECOMPARTMENT`, `COMLESS`, `WOW16`,
 `SECUREMODE`). `GUID_TFCAT_TIPCAP_COMLESS` and `INPUTMODECOMPARTMENT` are how
@@ -284,11 +284,11 @@ platform/windows/tsf/register.cmd          # elevated: re-register the categorie
 cd platform/windows/registrar
 build/registrar.exe verify
 build/registrar.exe profiles
-build/registrar.exe activate               # session input -> Liyarana (Unicode)
+build/registrar.exe activate               # session input -> LiyanaSekara (Unicode)
 ```
 
 Then type in a fresh Notepad and read
-`%LOCALAPPDATA%\Liyarana\tip-<pid>.log` for the new process.
+`%LOCALAPPDATA%\LiyanaSekara\tip-<pid>.log` for the new process.
 
 To undo the language-list change, remove the
 `045B:{A7C3F1D2-...}{6E1B9A40-...}` tip from the `si` list with
@@ -324,7 +324,7 @@ Changes made while chasing this, all of which stay:
    `ActivateLanguageProfile`. The registry-only registration left ctfmon with no
    per-user enable state, and `HKCU\...\CTF\TIP` held `Enable=0` for every
    Sinhala profile. All calls now return `hr=0` and
-   `GetDefaultLanguageProfile(si-LK)` reports `Liyarana (Unicode)`.
+   `GetDefaultLanguageProfile(si-LK)` reports `LiyanaSekara (Unicode)`.
    `ActivateLanguageProfile` returns `E_INVALIDARG` once the profile is already
    active, which is harmless.
 3. **Diagnostics that made the above visible**: `LogActiveProfile()` logs the
@@ -347,7 +347,7 @@ so it must be written afterwards. With this in place `si` resolves to
 `hkl=0x045B045B` (real Sinhala) instead of `0x0409045B` (Sinhala substituted to
 US), and the language is usable even while the text service is not.
 
-Backups: `%LOCALAPPDATA%\Liyarana\keyboard-layout-backup.reg` and
+Backups: `%LOCALAPPDATA%\LiyanaSekara\keyboard-layout-backup.reg` and
 `langlist-backup.json` in the same directory restore both.
 
 ### What is left
@@ -390,12 +390,12 @@ How it works, and the two mistakes worth remembering:
    the callback only queues a `RenderJob{deletes, text}` and posts to a
    message-only window; the message loop performs the actual typing.
 2. **Own events are tagged.** Every injected event carries `dwExtraInfo = "LIYA"`,
-   so the host never reconverts its own output. `LIYARANA_ALLOW_INJECTED=1` lets
+   so the host never reconverts its own output. `LIYANASEKARA_ALLOW_INJECTED=1` lets
    injected keys through for automated tests, which is otherwise impossible to do.
 
 Composition is kept on screen the way hook-based IMEs do it: the open word is
 retyped each keystroke, so backspace deletes exactly the UTF-16 units this host
-wrote and retract works. `Ctrl+Alt+L` toggles, `%APPDATA%\...\Startup\Liyarana.lnk`
+wrote and retract works. `Ctrl+Alt+L` toggles, `%APPDATA%\...\Startup\LiyanaSekara.lnk`
 starts it at logon, `stop.cmd` stops it.
 
 Known limits: applications running elevated are not reached from a non-elevated
@@ -447,7 +447,7 @@ ASCII now that the language uses the plain Sinhala layout; note that
 `Set-WinUserLanguageList -Force` rewrites `Preload` and clears `Substitutes`, so
 the substitute has to be written *after* the language list.
 
-Verified after the cleanup: `registrar.exe profiles` lists `0 from Liyarana`, the
+Verified after the cleanup: `registrar.exe profiles` lists `0 from LiyanaSekara`, the
 Sinhala language has a single keyboard entry, and Win+Space then `k`,`a`,`.' still
 produces `ක.` with an ASCII period.
 

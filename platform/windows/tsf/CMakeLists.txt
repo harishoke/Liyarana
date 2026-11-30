@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
-project(liyarana_tsf LANGUAGES CXX)
+project(liyanasekara_tsf LANGUAGES CXX)
 
 # The TSF headers and the Rust staticlib must agree on the MSVC ABI and the C
 # runtime, so the MinGW toolchain is deliberately rejected here.
 if(NOT MSVC)
-    message(FATAL_ERROR "liyarana_tsf must be built with MSVC (use the Visual Studio or Ninja generator with cl.exe)")
+    message(FATAL_ERROR "liyanasekara_tsf must be built with MSVC (use the Visual Studio or Ninja generator with cl.exe)")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)

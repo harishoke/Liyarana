@@ -44,7 +44,7 @@ std::uint32_t sa_engine_mode(void* handle);
 std::uint32_t sa_abi_version(void);
 }
 
-namespace liyarana {
+namespace liyanasekara {
 
 // Owns the Rust engine handle. Non-copyable, freed on destruction.
 class Engine {
@@ -72,4 +72,4 @@ class Engine {
     void* handle_;
 };
 
-}  // namespace liyarana
+}  // namespace liyanasekara

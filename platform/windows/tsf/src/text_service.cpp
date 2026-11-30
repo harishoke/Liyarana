@@ -10,7 +10,7 @@
 #include <utility>
 
 #include "engine_ffi.h"
-#include "liyarana.h"
+#include "liyanasekara.h"
 #include "log.h"
 
 // MinGW's msctf.h predates a few SDK constants. Guarding keeps one source file
@@ -19,7 +19,7 @@
 constexpr TfClientId TF_CLIENTID_NULL = 0;
 #endif
 
-namespace liyarana {
+namespace liyanasekara {
 namespace {
 
 constexpr ULONG kKeyEventSinkAdvise = 0;
@@ -775,4 +775,4 @@ IUnknown* CreateTextService() {
     return unknown;
 }
 
-}  // namespace liyarana
+}  // namespace liyanasekara

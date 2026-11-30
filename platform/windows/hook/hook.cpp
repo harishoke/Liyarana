@@ -20,7 +20,7 @@
 //
 // Switching between Sinhala and plain English follows the Windows keyboard, the
 // way the language bar works: selecting the Sinhala language with Win+Space turns
-// Liyarana on, selecting English turns it off. The host watches the foreground
+// LiyanaSekara on, selecting English turns it off. The host watches the foreground
 // thread's input language for that.
 //
 // Manual overrides, for a single word without leaving the language:
@@ -71,7 +71,7 @@ void Log(const wchar_t* format, ...) {
     if (GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH) == 0) {
         return;
     }
-    std::wstring full = std::wstring(path) + L"\\Liyarana";
+    std::wstring full = std::wstring(path) + L"\\LiyanaSekara";
     CreateDirectoryW(full.c_str(), nullptr);
     full += L"\\hook.log";
 
@@ -120,7 +120,7 @@ double Milliseconds(ULONGLONG ticks) {
     return static_cast<double>(ticks) * 1000.0 / static_cast<double>(g_clock_frequency.QuadPart);
 }
 
-liyarana::Engine* g_engine = nullptr;
+liyanasekara::Engine* g_engine = nullptr;
 HHOOK g_hook = nullptr;
 HWND g_pump = nullptr;
 std::deque<RenderJob> g_jobs;
@@ -153,8 +153,8 @@ LANGID g_language = 0;
 bool g_have_language = false;
 
 const wchar_t* TrayTip() {
-    return g_enabled ? L"Liyarana: Sinhala (Win+Space for English)"
-                     : L"Liyarana: English (Win+Space for Sinhala)";
+    return g_enabled ? L"LiyanaSekara: Sinhala (Win+Space for English)"
+                     : L"LiyanaSekara: English (Win+Space for Sinhala)";
 }
 
 void RefreshTray() {
@@ -375,7 +375,7 @@ LANGID ForegroundLanguage() {
     return LOWORD(GetKeyboardLayout(thread));
 }
 
-// Follows the Windows keyboard: Sinhala turns Liyarana on, anything else leaves
+// Follows the Windows keyboard: Sinhala turns LiyanaSekara on, anything else leaves
 // the typing to the layout. Only acts when the language actually changed, so a
 // manual override survives until the next Win+Space.
 void FollowLanguage() {
@@ -619,7 +619,7 @@ bool CreatePumpWindow(HINSTANCE instance) {
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = PumpProc;
     window_class.hInstance = instance;
-    window_class.lpszClassName = L"LiyaranaHookPump";
+    window_class.lpszClassName = L"LiyanaSekaraHookPump";
     if (RegisterClassW(&window_class) == 0) {
         return false;
     }
@@ -630,7 +630,7 @@ bool CreatePumpWindow(HINSTANCE instance) {
     return g_pump != nullptr;
 }
 
-// The mark ships next to the executable, so the tray shows Liyarana's own icon
+// The mark ships next to the executable, so the tray shows LiyanaSekara's own icon
 // both from an installed copy and from a local build. A resource icon would need
 // rc.exe, which the local SDK does not carry.
 HICON LoadBrandIcon() {
@@ -645,7 +645,7 @@ HICON LoadBrandIcon() {
         return nullptr;
     }
     file.resize(slash + 1);
-    file += L"liyarana.ico";
+    file += L"liyanasekara.ico";
     return static_cast<HICON>(LoadImageW(nullptr, file.c_str(), IMAGE_ICON,
                                          GetSystemMetrics(SM_CXSMICON),
                                          GetSystemMetrics(SM_CYSMICON), LR_LOADFROMFILE));
@@ -672,7 +672,7 @@ void AddTrayIcon(HINSTANCE instance) {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
-    HANDLE single = CreateMutexW(nullptr, TRUE, L"LiyaranaHookHost");
+    HANDLE single = CreateMutexW(nullptr, TRUE, L"LiyanaSekaraHookHost");
     if (single == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
         Log(L"another hook host is already running");
         return 1;
@@ -685,10 +685,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     timeBeginPeriod(1);
-    g_allow_injected = GetEnvironmentVariableW(L"LIYARANA_ALLOW_INJECTED", nullptr, 0) != 0;
-    g_verbose = GetEnvironmentVariableW(L"LIYARANA_VERBOSE", nullptr, 0) != 0;
+    g_allow_injected = GetEnvironmentVariableW(L"LIYANASEKARA_ALLOW_INJECTED", nullptr, 0) != 0;
+    g_verbose = GetEnvironmentVariableW(L"LIYANASEKARA_VERBOSE", nullptr, 0) != 0;
 
-    g_engine = new (std::nothrow) liyarana::Engine(SA_MODE_PHONETIC);
+    g_engine = new (std::nothrow) liyanasekara::Engine(SA_MODE_PHONETIC);
     if (g_engine == nullptr || !g_engine->valid()) {
         Log(L"engine creation failed");
         return 1;
@@ -712,7 +712,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     FollowLanguage();
     SetTimer(g_pump, kLanguageTimer, kLanguagePollMs, nullptr);
 
-    Log(L"hook ready abi=%u allow_injected=%d verbose=%d", liyarana::Engine::abi_version(),
+    Log(L"hook ready abi=%u allow_injected=%d verbose=%d", liyanasekara::Engine::abi_version(),
         g_allow_injected ? 1 : 0, g_verbose ? 1 : 0);
 
     MSG message{};

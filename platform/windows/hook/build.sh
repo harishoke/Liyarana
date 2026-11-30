@@ -15,8 +15,8 @@ SDKVER="10.0.22621.0"
 
 arch="${1:-x64}"
 case "$arch" in
-    x64) HOST_ARCH=x64; TRIPLE=x86_64-pc-windows-msvc; OUT="liyarana-hook" ;;
-    x86) HOST_ARCH=x86; TRIPLE=i686-pc-windows-msvc;   OUT="liyarana-hook-x86" ;;
+    x64) HOST_ARCH=x64; TRIPLE=x86_64-pc-windows-msvc; OUT="liyanasekara-hook" ;;
+    x86) HOST_ARCH=x86; TRIPLE=i686-pc-windows-msvc;   OUT="liyanasekara-hook-x86" ;;
     *) echo "usage: $0 [x64|x86]" >&2; exit 2 ;;
 esac
 
@@ -46,6 +46,6 @@ mkdir -p build
     synchronization.lib /SUBSYSTEM:WINDOWS
 
 # The tray reads the mark from an icon file beside the executable.
-cp "$REPO_MSYS/assets/brand/liyarana.ico" build/liyarana.ico
+cp "$REPO_MSYS/assets/brand/liyanasekara.ico" build/liyanasekara.ico
 
 echo "built build/$OUT.exe"

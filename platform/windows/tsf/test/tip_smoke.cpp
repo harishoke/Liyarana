@@ -9,11 +9,11 @@
 
 #include <cstdio>
 
-#include "liyarana.h"
+#include "liyanasekara.h"
 
 namespace {
 
-// Mirrors liyarana::CLSID_TextService: this test asserts the built DLL answers
+// Mirrors liyanasekara::CLSID_TextService: this test asserts the built DLL answers
 // this identity, so a drift between the two is a failure, not a silent pass.
 const CLSID kTextService = {
     0xA7C3F1D2, 0x5B41, 0x4E8C, {0x9F, 0x60, 0x2D, 0x8B, 0x4E, 0x1A, 0x7C, 0x33}};

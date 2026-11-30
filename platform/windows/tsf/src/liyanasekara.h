@@ -6,7 +6,7 @@
 
 #include <string>
 
-namespace liyarana {
+namespace liyanasekara {
 
 // {A7C3F1D2-5B41-4E8C-9F60-2D8B4E1A7C33}
 extern const CLSID CLSID_TextService;
@@ -18,8 +18,10 @@ extern const GUID GUID_ProfileFmAbhaya;
 // Sinhala (Sri Lanka).
 constexpr LANGID kLangIdSinhala = 0x045B;
 
-constexpr wchar_t kProfileDescUnicode[] = L"Liyarana (Unicode)";
-constexpr wchar_t kProfileDescFmAbhaya[] = L"Liyarana (FM Abhaya)";
+// The one profile carries the plain product name while it is the only mode;
+// the mode tags come back when the legacy mode ships as a second profile.
+constexpr wchar_t kProfileDescUnicode[] = L"LiyanaSekara";
+constexpr wchar_t kProfileDescFmAbhaya[] = L"LiyanaSekara (FM Abhaya)";
 
 IUnknown* CreateTextService();
 
@@ -32,4 +34,4 @@ void TrackObjectDestroyed();
 // category. Needs administrator: TIP identity lives under HKLM.
 HRESULT RegisterServer(bool install);
 
-}  // namespace liyarana
+}  // namespace liyanasekara

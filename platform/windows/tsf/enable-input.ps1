@@ -1,6 +1,6 @@
-# Makes Liyarana show up in Windows' own language list, by name and by icon.
+# Makes LiyanaSekara show up in Windows' own language list, by name and by icon.
 #
-# Two things have to be true before Windows offers "Liyarana" under Sinhala:
+# Two things have to be true before Windows offers "LiyanaSekara" under Sinhala:
 #
 #   The text service must be registered machine-wide (HKLM), which needs an
 #   elevation prompt. This script asks for it instead of insisting that the whole
@@ -49,7 +49,7 @@ $profileRoot = 'HKCU:\Control Panel\International\User Profile'
 $layoutRoot = 'HKCU:\Keyboard Layout'
 
 function Write-Backup {
-    $dir = Join-Path $env:LOCALAPPDATA 'Liyarana'
+    $dir = Join-Path $env:LOCALAPPDATA 'LiyanaSekara'
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $tagged = Join-Path $dir "input-backup-$stamp.reg"
@@ -108,7 +108,7 @@ function Test-Result([string] $backup) {
     }
     $tips = @($entry.InputMethodTips)
     if ($tips.Count -ne 1 -or $tips[0] -ne $tipId) {
-        Write-Warning 'the language list did not keep exactly one Liyarana entry'
+        Write-Warning 'the language list did not keep exactly one LiyanaSekara entry'
         return $false
     }
     $substitutes = Get-ItemProperty -Path (Join-Path $layoutRoot 'Substitutes') -Name $layoutId -ErrorAction SilentlyContinue
@@ -124,7 +124,7 @@ if ($Remove) {
     # language list, which must not keep offering a keyboard that no longer exists.
     $backup = Write-Backup
     Set-LanguageTips @($plainLayout)
-    Write-Output 'the language list no longer offers Liyarana'
+    Write-Output 'the language list no longer offers LiyanaSekara'
     exit 0
 }
 
@@ -137,6 +137,12 @@ $backup = Write-Backup
 Write-Output "backup $backup"
 
 Set-LayoutEntry
+# Two passes. Writing the same list the language already carries is optimized
+# away, and stale TSF state survives it - a re-registration can leave the plain
+# Sinhala layout enabled again. One pass with the plain layout present forces
+# Windows to rebuild every derived store around it; the second pass removes it,
+# and the rebuild leaves exactly one keyboard behind.
+Set-LanguageTips @($tipId, $plainLayout)
 Set-LanguageTips @($tipId)
 
 if (Test-Result $backup) {

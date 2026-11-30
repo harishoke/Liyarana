@@ -1,8 +1,10 @@
-"""Draws the Liyarana app mark and exports it as PNG and ICO.
+"""Draws the LiyanaSekara app mark and exports it as PNG and ICO.
 
-The mark is the Sinhala letter la (U+0DBD) in white on a rounded square, with a
-caret to its right: a letter and the place it is being typed into. Everything is
-geometry plus one glyph, so the output does not depend on installed icon themes.
+The mark is the Sinhala letters li (U+0DBD U+0DD2) set in Stick No Bills, the
+libre stencil typeface of the Stick No Bills poster gallery in Galle, in white
+on a rounded square, with a caret to their right: letters and the place they
+are being typed into. The font travels with the repository under its SIL Open
+Font License, so the build needs no installed Sinhala font.
 
     python assets/brand/make_icons.py
 """
@@ -13,14 +15,18 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SIZE = 1024
-INK_TOP = (79, 70, 229)      # indigo
-INK_BOTTOM = (6, 182, 212)   # cyan
-LETTER = "\u0dbd"            # Sinhala letter la
+INK_TOP = (13, 148, 136)      # teal
+INK_BOTTOM = (91, 33, 182)    # violet
+LETTER = "\u0dbd\u0dd2"       # Sinhala li
+BRAND_FONT = os.path.join(HERE, "fonts", "StickNoBills[wght].ttf")
 FONT_CANDIDATES = [
+    BRAND_FONT,
     r"C:\Windows\Fonts\NirmalaB.ttf",
     r"C:\Windows\Fonts\Nirmala.ttf",
-    r"C:\Windows\Fonts\FM-MalithiUW46.ttf",
 ]
+# Stencil cuts blur below this weight, so the mark is drawn as heavy as the
+# family goes.
+VARIATION = "ExtraBold"
 
 
 def diagonal_gradient(size, top, bottom):
@@ -40,8 +46,14 @@ def diagonal_gradient(size, top, bottom):
 def load_font(pixels):
     for path in FONT_CANDIDATES:
         if os.path.exists(path):
-            return ImageFont.truetype(path, pixels)
-    raise SystemExit("no Sinhala font found; install Nirmala UI or Malithi")
+            font = ImageFont.truetype(path, pixels)
+            if path == BRAND_FONT:
+                try:
+                    font.set_variation_by_name(VARIATION)
+                except Exception:
+                    pass
+            return font
+    raise SystemExit("no Sinhala font found; the brand font ships in assets/brand/fonts")
 
 
 def rounded_mask(size, radius):
@@ -64,10 +76,10 @@ def draw_mark(size=SIZE):
     body = Image.composite(Image.new("RGBA", (size, size), (255, 255, 255, 255)), body, glow.point(lambda v: v // 3))
 
     draw = ImageDraw.Draw(body, "RGBA")
-    font = load_font(round(size * 0.46))
+    font = load_font(round(size * 0.40))
     left, top, right, bottom = draw.textbbox((0, 0), LETTER, font=font)
     glyph_w, glyph_h = right - left, bottom - top
-    gap = size * 0.045
+    gap = size * 0.05
     caret_w = size * 0.028
     group_w = glyph_w + gap + caret_w
 
@@ -88,16 +100,16 @@ def draw_mark(size=SIZE):
 
 def main():
     mark = draw_mark()
-    mark.save(os.path.join(HERE, "liyarana-1024.png"))
+    mark.save(os.path.join(HERE, "liyanasekara-1024.png"))
 
     for edge in (512, 256, 128, 64):
         mark.resize((edge, edge), Image.LANCZOS).save(
-            os.path.join(HERE, f"liyarana-{edge}.png")
+            os.path.join(HERE, f"liyanasekara-{edge}.png")
         )
 
     icon_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
     mark.resize((256, 256), Image.LANCZOS).save(
-        os.path.join(HERE, "liyarana.ico"), format="ICO", sizes=icon_sizes
+        os.path.join(HERE, "liyanasekara.ico"), format="ICO", sizes=icon_sizes
     )
     print("wrote icons to", HERE)
 

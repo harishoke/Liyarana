@@ -1,4 +1,4 @@
-# Liyarana
+# LiyanaSekara
 
 Sinhala input method for Windows 10/11: type Singlish and get Sinhala Unicode in any application.
 
@@ -10,7 +10,7 @@ Two halves exist, and only the first one currently puts text on screen:
 - **`platform/windows/tsf`** — a Text Services Framework text service. It activates and is
   focused, but TSF on this machine never hands it a key event, so it does not produce text. It is
   registered so that Windows has a name and an icon for the Sinhala keyboard: the language list
-  offers **Liyarana** with the app's mark instead of a nameless layout entry. The measurements
+  offers **LiyanaSekara** with the app's mark instead of a nameless layout entry. The measurements
   are in [PLAN.md](PLAN.md).
 
 The transliteration engine is pure Rust with no Windows dependency, so every mapping rule is
@@ -31,13 +31,13 @@ platform/windows/installer     Inno Setup installer, built on a tag
 
 ## Using it
 
-Install the published build: the [releases page](https://github.com/harishoke/liyarana/releases/latest)
-holds `Liyarana-<version>-setup.exe`. It copies the files to Program Files, registers the keyboard so
-Windows has a name and an icon for it, adds Liyarana to the Sinhala language list, and starts the host
+Install the published build: the [releases page](https://github.com/harishoke/liyanasekara/releases/latest)
+holds `LiyanaSekara-<version>-setup.exe`. It copies the files to Program Files, registers the keyboard so
+Windows has a name and an icon for it, adds LiyanaSekara to the Sinhala language list, and starts the host
 when you sign in. Run it from the repository instead:
 
 ```
-platform\windows\hook\build\liyarana-hook.exe   # or start.cmd
+platform\windows\hook\build\liyanasekara-hook.exe   # or start.cmd
 platform\windows\hook\stop.cmd                  # stop it
 ```
 
@@ -48,18 +48,18 @@ learn, and the language indicator Windows already shows is the status.
 The Sinhala language keeps its normal layout, which is pointed at English underneath
 (`HKCU\Keyboard Layout\Substitutes\0000045b = 00000409`), so digits and punctuation stay ASCII
 inside Sinhala words (`ක.` rather than a Sinhala full stop). Its keyboard list therefore holds a
-single entry, and that entry is Liyarana itself, with the app's icon. For a single word
+single entry, and that entry is LiyanaSekara itself, with the app's icon. For a single word
 in the other script without leaving the language, `Ctrl+Alt+L` or a double tap of `Shift` toggles
 until the next Win+Space; the tray icon does the same.
 
-`liyarana-hook.exe` starts automatically because of
-`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Liyarana.lnk`; delete that shortcut to stop it
+`liyanasekara-hook.exe` starts automatically because of
+`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\LiyanaSekara.lnk`; delete that shortcut to stop it
 starting with Windows.
 
 Behaviour worth knowing: the composition is kept on screen by retyping it, so the last word is
 rewritten on every keystroke. Backspace retracts a keystroke rather than a character. Applications
 running elevated are not reached from a non-elevated hook; start the host elevated if you need them.
-Per-keystroke logging is off by default (`LIYARANA_VERBOSE=1` enables it, `hook.log`).
+Per-keystroke logging is off by default (`LIYANASEKARA_VERBOSE=1` enables it, `hook.log`).
 
 ## Development
 
@@ -79,7 +79,7 @@ installed system-wide: `.toolchain/sdk` holds the SDK from the NuGet packages
 
 ```
 cargo build --release -p sinhala-engine --target x86_64-pc-windows-msvc
-platform/windows/hook/build.sh x64          # produces build/liyarana-hook.exe
+platform/windows/hook/build.sh x64          # produces build/liyanasekara-hook.exe
 platform/windows/tsf/build.sh x64           # produces build/tip_x64.dll
 platform/windows/tsf/build/tip_smoke.exe    # COM object smoke test, no registration
 ```

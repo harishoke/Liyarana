@@ -172,7 +172,7 @@ void ListProfiles(LANGID langid) {
         }
     }
 
-    std::wprintf(L"0x%04x profiles: %u total, %u from Liyarana (%s)\n", langid, total, ours,
+    std::wprintf(L"0x%04x profiles: %u total, %u from LiyanaSekara (%s)\n", langid, total, ours,
                  ours == 1 ? L"the one registered mode" : L"expected 1");
     if (ours != 1) {
         ++Failures;
@@ -208,7 +208,7 @@ void Activate(bool disable) {
         if (SUCCEEDED(manager->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD, &active))) {
             const bool ours = IsEqualCLSID(active.clsid, kClsidValue);
             std::wprintf(L"active now: %s type=%lu langid=0x%04x\n",
-                         ours ? L"Liyarana" : L"something else", active.dwProfileType,
+                         ours ? L"LiyanaSekara" : L"something else", active.dwProfileType,
                          active.langid);
             if (!ours) {
                 ++Failures;
@@ -303,7 +303,7 @@ void EnableProfiles() {
         const bool unicode_default = IsEqualCLSID(default_clsid, kClsidValue) &&
                                      IsEqualGUID(default_guid, kProfileUnicode);
         std::wprintf(L"%-34s %s\n", L"default profile for si-LK",
-                     unicode_default ? L"Liyarana (Unicode)" : L"not ours");
+                     unicode_default ? L"LiyanaSekara" : L"not ours");
         if (!unicode_default) {
             ++Failures;
         }

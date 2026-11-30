@@ -99,10 +99,10 @@ int wmain(int argc, wchar_t** argv) {
     window_class.cbSize = sizeof(window_class);
     window_class.lpfnWndProc = WndProc;
     window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.lpszClassName = L"LiyaranaTestHost";
+    window_class.lpszClassName = L"LiyanaSekaraTestHost";
     RegisterClassExW(&window_class);
 
-    HWND window = CreateWindowExW(0, window_class.lpszClassName, L"Liyarana test host",
+    HWND window = CreateWindowExW(0, window_class.lpszClassName, L"LiyanaSekara test host",
                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE, 80, 80, 640, 240, nullptr,
                                   nullptr, window_class.hInstance, nullptr);
     if (window == nullptr) {
