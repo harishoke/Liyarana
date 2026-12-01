@@ -27,6 +27,8 @@ constexpr int kIdDoubleTap = 6;
 constexpr int kIdCtrlAltL = 7;
 constexpr int kIdRunAtSignIn = 8;
 constexpr int kIdStatus = 9;
+constexpr int kIdVersion = 10;
+constexpr int kIdCredits = 11;
 constexpr int kIdLinkBase = 100;  // + index
 
 struct Link {
@@ -36,35 +38,32 @@ struct Link {
 
 constexpr Link kLinks[] = {
     {L"GitHub: github.com/harishoke", L"https://github.com/harishoke"},
-    {L"LinkedIn: Ashen Nethsara",
-     L"https://lk.linkedin.com/in/ashen-nethsara-a869b3325"},
+    {L"LinkedIn: Ashen Nethsara", L"https://www.linkedin.com/in/ashennethsara/"},
     {L"Project: github.com/harishoke/liyanasekara",
      L"https://github.com/harishoke/liyanasekara"},
 };
 
-// The window is laid out in 96-dpi units and scaled to the screen, so it stays
-// readable everywhere without a per-monitor dialog.
-double ScaleFactor() {
+// The window is laid out in 96-dpi units and scaled to the screen: the host is
+// per-monitor DPI aware, so this reads the real DPI and the sizes come out
+// as intended rather than bitmap-stretched.
+int Scale(int logical) {
     const HDC screen = GetDC(nullptr);
-    const double dpi = screen == nullptr ? 96.0 : static_cast<double>(GetDeviceCaps(screen, LOGPIXELSX));
-    if (screen != nullptr) {
-        ReleaseDC(nullptr, screen);
+    if (screen == nullptr) {
+        return logical;
     }
-    return dpi / 96.0;
+    const int dpi = GetDeviceCaps(screen, LOGPIXELSX);
+    ReleaseDC(nullptr, screen);
+    return logical * dpi / 96;
 }
 
-int S(int logical) {
-    return static_cast<int>(logical * ScaleFactor());
-}
-
-HFONT Font(int points, bool bold) {
-    return CreateFontW(-S(points), 0, 0, 0, bold ? FW_SEMIBOLD : FW_NORMAL, FALSE, FALSE,
-                       FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+HFONT Font(int points, int weight) {
+    return CreateFontW(-Scale(points), 0, 0, 0, weight, FALSE, FALSE, FALSE,
+                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                        CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
 }
 
 void Place(HWND control, int x, int y, int width, int height) {
-    MoveWindow(control, S(x), S(y), S(width), S(height), TRUE);
+    MoveWindow(control, Scale(x), Scale(y), Scale(width), Scale(height), TRUE);
 }
 
 HWND AddControl(HWND parent, const wchar_t* klass, const wchar_t* text, DWORD style,
@@ -76,8 +75,33 @@ HWND AddControl(HWND parent, const wchar_t* klass, const wchar_t* text, DWORD st
     return control;
 }
 
-// A static that behaves like a web link: blue, underlined, a hand cursor, and
-// ShellExecute on click. The URL rides in the control's user data.
+// The brand mark ships next to the executable; that file is the icon source for
+// the whole app, since the build has no rc.exe to embed one.
+std::wstring IconPath() {
+    wchar_t module[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        return {};
+    }
+    std::wstring file(module, length);
+    const size_t slash = file.find_last_of(L'\\');
+    if (slash == std::wstring::npos) {
+        return {};
+    }
+    return file.substr(0, slash + 1) + L"liyanasekara.ico";
+}
+
+HICON BrandIcon(int size) {
+    const std::wstring file = IconPath();
+    if (file.empty()) {
+        return nullptr;
+    }
+    return static_cast<HICON>(LoadImageW(nullptr, file.c_str(), IMAGE_ICON, Scale(size),
+                                          Scale(size), LR_LOADFROMFILE));
+}
+
+// A static that behaves like a web link: blue, a hand cursor, and ShellExecute
+// on click. The link's index rides in the subclass id.
 LRESULT CALLBACK LinkProc(HWND control, UINT message, WPARAM wparam, LPARAM lparam,
                           UINT_PTR id, DWORD_PTR) {
     switch (message) {
@@ -93,25 +117,15 @@ LRESULT CALLBACK LinkProc(HWND control, UINT message, WPARAM wparam, LPARAM lpar
     return DefSubclassProc(control, message, wparam, lparam);
 }
 
-void AddLink(HWND parent, int index, HFONT font) {
-    HWND link = AddControl(parent, L"STATIC", kLinks[index].text,
-                           SS_NOTIFY | SS_LEFTNOWORDWRAP, kIdLinkBase + index, font);
-    SetWindowSubclass(link, LinkProc, index + 1, static_cast<DWORD_PTR>(index));
-}
-
 void SetStatus(const wchar_t* text) {
     if (g_window == nullptr) {
         return;
     }
-    const HWND status = GetDlgItem(g_window, kIdStatus);
-    SetWindowTextW(status, text);
+    SetWindowTextW(GetDlgItem(g_window, kIdStatus), text);
     const HWND button = GetDlgItem(g_window, kIdCheck);
     EnableWindow(button, TRUE);
-    if (host::UpdateAvailable()) {
-        SetWindowTextW(button, L"Download and install");
-    } else {
-        SetWindowTextW(button, L"Check for updates now");
-    }
+    SetWindowTextW(button, host::UpdateAvailable() ? L"Download and install"
+                                                    : L"Check for updates now");
 }
 
 config::Config Collect() {
@@ -141,14 +155,12 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM l
                     DestroyWindow(window);
                     return 0;
                 case kIdCheck:
-                    EnableWindow(reinterpret_cast<HWND>(lparam), FALSE);
-                    if (host::UpdateAvailable()) {
-                        SetStatus(L"Downloading the update...");
-                        host::CheckForUpdates();
-                    } else {
-                        SetWindowTextW(GetDlgItem(g_window, kIdStatus), L"Checking...");
-                        host::CheckForUpdates();
-                    }
+                    EnableWindow(GetDlgItem(window, kIdCheck), FALSE);
+                    SetWindowTextW(GetDlgItem(window, kIdStatus),
+                                    host::UpdateAvailable()
+                                        ? L"Downloading the update..."
+                                        : L"Checking...");
+                    host::CheckForUpdates();
                     return 0;
                 default:
                     if (LOWORD(wparam) >= kIdLinkBase &&
@@ -161,13 +173,16 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM l
             }
             break;
         case WM_CTLCOLORSTATIC: {
-            // Links are blue; the status text is the window's own colour.
+            // Links are blue, the quieter lines are grey, everything sits on the
+            // plain window colour.
             const HWND control = reinterpret_cast<HWND>(lparam);
             const int id = GetDlgCtrlID(control);
             const HDC dc = reinterpret_cast<HDC>(wparam);
             SetBkMode(dc, TRANSPARENT);
             if (id >= kIdLinkBase && id < kIdLinkBase + 3) {
                 SetTextColor(dc, RGB(0, 102, 204));
+            } else if (id == kIdVersion || id == kIdCredits || id == kIdStatus) {
+                SetTextColor(dc, GetSysColor(COLOR_GRAYTEXT));
             }
             return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
         }
@@ -181,57 +196,73 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM l
 }
 
 void BuildWindow(HWND window) {
-    const HFONT text = Font(9, false);
-    const HFONT heading = Font(9, true);
-    const HFONT title = Font(14, true);
+    const HFONT body = Font(10, FW_NORMAL);
+    const HFONT heading = Font(10, FW_SEMIBOLD);
+    const HFONT title = Font(16, FW_SEMIBOLD);
+
+    // The title bar and the About half both wear the brand.
+    const HICON big = BrandIcon(32);
+    const HICON small = BrandIcon(16);
+    SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big));
+    SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small));
 
     HWND group = AddControl(window, L"BUTTON", L"General", BS_GROUPBOX, 0, heading);
-    Place(group, 10, 10, 460, 150);
+    Place(group, 20, 16, 500, 208);
     HWND box = AddControl(window, L"BUTTON", L"Start LiyanaSekara when I sign in",
-                           BS_AUTOCHECKBOX, kIdRunAtSignIn, text);
-    Place(box, 25, 35, 420, 22);
+                          BS_AUTOCHECKBOX, kIdRunAtSignIn, body);
+    Place(box, 40, 48, 460, 30);
     box = AddControl(window, L"BUTTON", L"Play a sound when the language switches",
-                     BS_AUTOCHECKBOX, kIdSounds, text);
-    Place(box, 25, 62, 420, 22);
+                     BS_AUTOCHECKBOX, kIdSounds, body);
+    Place(box, 40, 88, 460, 30);
     box = AddControl(window, L"BUTTON", L"Shift, Shift switches a single word to English",
-                     BS_AUTOCHECKBOX, kIdDoubleTap, text);
-    Place(box, 25, 89, 420, 22);
+                     BS_AUTOCHECKBOX, kIdDoubleTap, body);
+    Place(box, 40, 128, 460, 30);
     box = AddControl(window, L"BUTTON", L"Ctrl+Alt+L switches the language",
-                     BS_AUTOCHECKBOX, kIdCtrlAltL, text);
-    Place(box, 25, 116, 420, 22);
+                     BS_AUTOCHECKBOX, kIdCtrlAltL, body);
+    Place(box, 40, 168, 460, 30);
 
     group = AddControl(window, L"BUTTON", L"Updates", BS_GROUPBOX, 0, heading);
-    Place(group, 10, 168, 460, 128);
+    Place(group, 20, 240, 500, 164);
     box = AddControl(window, L"BUTTON", L"Check for updates when LiyanaSekara starts",
-                     BS_AUTOCHECKBOX, kIdStartupCheck, text);
-    Place(box, 25, 193, 420, 22);
+                     BS_AUTOCHECKBOX, kIdStartupCheck, body);
+    Place(box, 40, 272, 460, 30);
     HWND button = AddControl(window, L"BUTTON", L"Check for updates now",
-                              BS_PUSHBUTTON | WS_TABSTOP, kIdCheck, text);
-    Place(button, 25, 222, 170, 28);
-    HWND status = AddControl(window, L"STATIC", L"", SS_LEFT, kIdStatus, text);
-    Place(status, 25, 258, 420, 32);
+                             BS_PUSHBUTTON | WS_TABSTOP, kIdCheck, body);
+    Place(button, 40, 312, 210, 32);
+    HWND status = AddControl(window, L"STATIC", L"", SS_LEFT, kIdStatus, body);
+    Place(status, 40, 354, 460, 40);
 
     group = AddControl(window, L"BUTTON", L"About", BS_GROUPBOX, 0, heading);
-    Place(group, 10, 304, 460, 168);
+    Place(group, 20, 420, 500, 212);
+    // The mark itself, at the size the tray icon only dreams of.
+    const HICON mark = BrandIcon(48);
+    if (mark != nullptr) {
+        HWND icon = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_ICON, 0,
+                                    0, 0, 0, window, nullptr, nullptr, nullptr);
+        SendMessageW(icon, STM_SETICON, reinterpret_cast<WPARAM>(mark), 0);
+        Place(icon, 40, 456, 48, 48);
+    }
     HWND label = AddControl(window, L"STATIC", L"LiyanaSekara", SS_LEFT, 0, title);
-    Place(label, 92, 328, 300, 30);
+    Place(label, 108, 452, 380, 36);
     std::wstring version = std::wstring(L"Version ") + host::Version();
-    label = AddControl(window, L"STATIC", version.c_str(), SS_LEFT, 0, text);
-    Place(label, 92, 360, 300, 20);
+    label = AddControl(window, L"STATIC", version.c_str(), SS_LEFT, kIdVersion, body);
+    Place(label, 108, 494, 380, 24);
     label = AddControl(window, L"STATIC", L"Directed and vibecoded by Ashen Nethsara",
-                       SS_LEFT, 0, text);
-    Place(label, 92, 384, 360, 20);
+                       SS_LEFT, kIdCredits, body);
+    Place(label, 108, 524, 380, 24);
     for (int i = 0; i < 3; ++i) {
-        AddLink(window, i, text);
-        Place(GetDlgItem(window, kIdLinkBase + i), 92, 408 + i * 22, 360, 20);
+        HWND link = AddControl(window, L"STATIC", kLinks[i].text, SS_NOTIFY | SS_LEFT,
+                               kIdLinkBase + i, body);
+        SetWindowSubclass(link, LinkProc, i + 1, 0);
+        Place(link, 108, 556 + i * 28, 380, 24);
     }
 
     button = AddControl(window, L"BUTTON", L"OK", BS_DEFPUSHBUTTON | WS_TABSTOP, kIdOk,
-                        text);
-    Place(button, 282, 484, 90, 28);
-    button = AddControl(window, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP,
-                        kIdCancel, text);
-    Place(button, 380, 484, 90, 28);
+                        body);
+    Place(button, 330, 648, 90, 32);
+    button = AddControl(window, L"BUTTON", L"Cancel", BS_PUSHBUTTON | WS_TABSTOP, kIdCancel,
+                        body);
+    Place(button, 430, 648, 90, 32);
 
     const config::Config config = host::CurrentConfig();
     SendMessageW(GetDlgItem(window, kIdRunAtSignIn), BM_SETCHECK,
@@ -264,6 +295,7 @@ void Show() {
         klass.lpfnWndProc = SettingsProc;
         klass.hInstance = GetModuleHandleW(nullptr);
         klass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        klass.hIcon = BrandIcon(32);
         klass.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         klass.lpszClassName = kClassName;
         if (RegisterClassW(&klass) == 0) {
@@ -271,14 +303,15 @@ void Show() {
         }
         registered = true;
     }
-    const int width = S(492);
-    const int height = S(562);
-    int screen_width = GetSystemMetrics(SM_CXSCREEN);
-    int screen_height = GetSystemMetrics(SM_CYSCREEN);
-    g_window = CreateWindowExW(WS_EX_APPWINDOW, kClassName, L"LiyanaSekara Settings",
-                               WS_OVERLAPPEDWINDOW & ~(WS_MAXIMIZEBOX | WS_THICKFRAME),
-                               (screen_width - width) / 2, (screen_height - height) / 2,
-                               width, height, nullptr, nullptr, nullptr, nullptr);
+    const int width = Scale(548);
+    const int height = Scale(722);
+    const int screen_width = GetSystemMetrics(SM_CXSCREEN);
+    const int screen_height = GetSystemMetrics(SM_CYSCREEN);
+    g_window = CreateWindowExW(
+        WS_EX_APPWINDOW, kClassName, L"LiyanaSekara Settings",
+        WS_OVERLAPPEDWINDOW & ~(WS_MAXIMIZEBOX | WS_THICKFRAME),
+        (screen_width - width) / 2, (screen_height - height) / 3, width, height, nullptr,
+        nullptr, nullptr, nullptr);
     if (g_window == nullptr) {
         return;
     }

@@ -96,11 +96,13 @@ Source: "{#DistDir}\tip_x64.dll"; DestDir: "{app}"; Flags: ignoreversion restart
 Source: "{#DistDir}\enable-input.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\LiyanaSekara Settings"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--settings"
+; The executables carry no embedded icon (the toolchain here has no rc.exe),
+; so every shortcut points its icon at the brand file beside them.
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\liyanasekara.ico"
+Name: "{group}\LiyanaSekara Settings"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--settings"; IconFilename: "{app}\liyanasekara.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\liyanasekara.ico"
+Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup; IconFilename: "{app}\liyanasekara.ico"
 
 [Run]
 ; The service has to be registered before the language list can name it, so this
@@ -110,10 +112,10 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; A silent run is an update the tray host downloaded and launched: the old
 ; process was stopped below, so the new one starts again here, as the user.
+; ctfmon is deliberately not restarted: it regenerates itself when Windows
+; next needs the input stack, and launching it from here asks for elevation
+; (error 740), which turned an update into a failed install.
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent
-; ctfmon was stopped so the old DLL could be replaced; start it again, as the
-; user, so the keyboard list is whole without waiting for the next sign-in.
-Filename: "{sys}\ctfmon.exe"; Flags: nowait runhidden runasoriginaluser
 
 [UninstallRun]
 ; Drop the language entry first: after the DLL is gone the entry would name a

@@ -904,6 +904,21 @@ void CheckForUpdates() {
 }  // namespace liyanasekara::host
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
+    // Per-monitor DPI awareness, or every window this process shows is
+    // bitmap-stretched: blurry and half the size it was laid out for. Declared
+    // by hand because the headers are pinned to _WIN32_WINNT=0x0601; the call
+    // is simply skipped on an older system.
+    using SetDpiContextFn = BOOL(WINAPI*)(void*);
+    const HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (user32 != nullptr) {
+        const auto set_dpi_context =
+            reinterpret_cast<SetDpiContextFn>(GetProcAddress(user32, "SetProcessDpiAwarenessContext"));
+        if (set_dpi_context != nullptr) {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2.
+            set_dpi_context(reinterpret_cast<void*>(static_cast<INT_PTR>(-4)));
+        }
+    }
+
     // One instance owns the hooks. A second one started with --settings only
     // asks the running one to open its settings window; anything else just
     // leaves.
