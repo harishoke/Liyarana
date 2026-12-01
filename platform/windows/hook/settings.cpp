@@ -18,7 +18,7 @@ constexpr wchar_t kClassName[] = L"LiyanaSekaraSettings";
 // fonts together - is multiplied by one factor that fits the window to the
 // work area, so it never runs off the screen and never misaligns.
 constexpr int kLogicalWidth = 560;
-constexpr int kLogicalHeight = 880;
+constexpr int kLogicalHeight = 952;
 double g_scale = 1.0;
 
 // One window at a time; the menu item brings the open one forward.
@@ -93,9 +93,13 @@ const wchar_t* ModernFace(const wchar_t* wanted, const wchar_t* fallback) {
 }
 
 HFONT Font(int points, int weight) {
-    return CreateFontW(-Scale(points), 0, 0, 0, weight, FALSE, FALSE, FALSE,
-                       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                       CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
+    // Points, not pixels: CreateFontW's height is in pixels, and a point is
+    // 96/72 of a pixel at 100%. Getting this wrong is why the window read
+    // small no matter what size was asked for.
+    const int pixels = static_cast<int>(points * 4.0 / 3.0 * g_scale + 0.5);
+    return CreateFontW(-pixels, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                       DEFAULT_PITCH | FF_DONTCARE,
                        ModernFace(L"Segoe UI Variable Text", L"Segoe UI"));
 }
 
@@ -226,6 +230,19 @@ void PaintButton(const DRAWITEMSTRUCT* item) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, disabled ? RGB(130, 130, 130)
                               : (IsAccent(id) ? RGB(255, 255, 255) : RGB(28, 28, 30)));
+    // A grey button needs an outline to exist against the white page; the
+    // accent ones are their own shape.
+    if (!IsAccent(id)) {
+        HPEN pen = CreatePen(PS_SOLID, Scale(1),
+                             disabled ? RGB(225, 225, 225) : RGB(198, 198, 198));
+        HGDIOBJ previous_pen = SelectObject(dc, pen);
+        HGDIOBJ previous_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        RoundRect(dc, item->rcItem.left, item->rcItem.top, item->rcItem.right,
+                  item->rcItem.bottom, radius, radius);
+        SelectObject(dc, previous_brush);
+        SelectObject(dc, previous_pen);
+        DeleteObject(pen);
+    }
     RECT text_rect = item->rcItem;
     if (pressed) {
         text_rect.top += Scale(1);
@@ -384,70 +401,69 @@ HWND StyledButton(HWND parent, const wchar_t* text, int id, bool accent) {
 void BuildWindow(HWND window) {
     const HFONT body = Font(12, FW_NORMAL);
     const HFONT heading = Font(12, FW_SEMIBOLD);
-    const HFONT title = CreateFontW(
-        -Scale(20), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-        DEFAULT_PITCH | FF_DONTCARE, ModernFace(L"Segoe UI Variable Display", L"Segoe UI"));
+    const HFONT title = Font(20, FW_SEMIBOLD);
 
     // The title bar and the About half both wear the brand.
     SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(BrandIcon(32)));
     SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(BrandIcon(16)));
 
     HWND group = AddControl(window, L"BUTTON", L"General", BS_GROUPBOX, 0, heading);
-    Place(group, 24, 20, 512, 196);
+    Place(group, 24, 20, 512, 204);
     HWND box = AddControl(window, L"BUTTON", L"Start LiyanaSekara when I sign in",
                           BS_AUTOCHECKBOX, kIdRunAtSignIn, body);
-    Place(box, 48, 56, 464, 40);
+    Place(box, 48, 58, 464, 40);
     box = AddControl(window, L"BUTTON", L"Shift, Shift switches a single word to English",
                      BS_AUTOCHECKBOX, kIdDoubleTap, body);
-    Place(box, 48, 102, 464, 40);
+    Place(box, 48, 104, 464, 40);
     box = AddControl(window, L"BUTTON", L"Ctrl+Alt+L switches the language",
                      BS_AUTOCHECKBOX, kIdCtrlAltL, body);
-    Place(box, 48, 148, 464, 40);
+    Place(box, 48, 150, 464, 40);
 
     group = AddControl(window, L"BUTTON", L"Updates", BS_GROUPBOX, 0, heading);
-    Place(group, 24, 232, 512, 176);
+    Place(group, 24, 240, 512, 208);
     box = AddControl(window, L"BUTTON", L"Check for updates when LiyanaSekara starts",
                      BS_AUTOCHECKBOX, kIdStartupCheck, body);
-    Place(box, 48, 268, 464, 40);
+    Place(box, 48, 278, 464, 40);
     HWND button = StyledButton(window, L"Check for updates now", kIdCheck, true);
-    Place(button, 48, 312, 250, 40);
+    Place(button, 48, 326, 260, 42);
     HWND status = AddControl(window, L"STATIC", L"", SS_LEFT, kIdStatus, body);
-    Place(status, 48, 360, 464, 40);
+    Place(status, 48, 380, 464, 48);
 
     group = AddControl(window, L"BUTTON", L"About", BS_GROUPBOX, 0, heading);
-    Place(group, 24, 424, 512, 386);
+    Place(group, 24, 464, 512, 398);
     // The mark itself, at the size the tray icon only dreams of.
     const HICON mark = BrandIcon(64);
     if (mark != nullptr) {
         HWND icon = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_ICON, 0,
                                     0, 0, 0, window, nullptr, nullptr, nullptr);
         SendMessageW(icon, STM_SETICON, reinterpret_cast<WPARAM>(mark), 0);
-        Place(icon, 48, 456, 64, 64);
+        Place(icon, 48, 494, 64, 64);
     }
+    // One text column, one left edge: everything under the mark starts at 128.
     HWND label = AddControl(window, L"STATIC", L"LiyanaSekara", SS_LEFT, 0, title);
-    Place(label, 128, 454, 400, 46);
+    Place(label, 128, 492, 400, 36);
     std::wstring version = std::wstring(L"Version ") + host::Version();
     label = AddControl(window, L"STATIC", version.c_str(), SS_LEFT, kIdVersion, body);
-    Place(label, 128, 506, 400, 28);
+    Place(label, 128, 534, 400, 26);
     label = AddControl(window, L"STATIC", L"Directed and vibecoded by Ashen Nethsara",
                        SS_LEFT, kIdCredits, body);
-    Place(label, 128, 538, 400, 28);
+    Place(label, 128, 564, 400, 26);
     for (int i = 0; i < 3; ++i) {
         HWND link = AddControl(window, L"STATIC", kLinks[i].text, SS_NOTIFY | SS_LEFT,
                                kIdLinkBase + i, body);
         SetWindowSubclass(link, LinkProc, static_cast<UINT_PTR>(i + 1), 0);
-        Place(link, 48, 576 + i * 30, 464, 26);
+        Place(link, 128, 598 + i * 28, 400, 26);
     }
+    // Two paragraphs that wrap to three lines at 12pt; 72 logical pixels each.
     label = AddControl(window, L"STATIC", kArchitecture, SS_LEFT, kIdArch, body);
-    Place(label, 48, 674, 464, 58);
+    Place(label, 48, 690, 464, 72);
     label = AddControl(window, L"STATIC", kLicenseLine, SS_LEFT, kIdLicense, body);
-    Place(label, 48, 740, 464, 58);
+    Place(label, 48, 772, 464, 72);
 
     button = StyledButton(window, L"OK", kIdOk, true);
-    Place(button, 316, 824, 108, 40);
+    Place(button, 316, 884, 108, 42);
     button = StyledButton(window, L"Cancel", kIdCancel, false);
-    Place(button, 432, 824, 108, 40);
+    Place(button, 432, 884, 108, 42);
 
     const config::Config config = host::CurrentConfig();
     SendMessageW(GetDlgItem(window, kIdRunAtSignIn), BM_SETCHECK,
@@ -512,8 +528,13 @@ void Show() {
         }
         registered = true;
     }
-    const int width = Scale(kLogicalWidth);
-    const int height = Scale(kLogicalHeight);
+    // kLogical sizes are client-area sizes; the frame and title bar are
+    // added on top so the bottom button row is never clipped off screen.
+    RECT frame{0, 0, Scale(kLogicalWidth), Scale(kLogicalHeight)};
+    AdjustWindowRect(&frame, WS_OVERLAPPEDWINDOW & ~(WS_MAXIMIZEBOX | WS_THICKFRAME),
+                     FALSE);
+    const int width = frame.right - frame.left;
+    const int height = frame.bottom - frame.top;
     const int x = work.left + (work.right - work.left - width) / 2;
     const int y = work.top + (work.bottom - work.top - height) / 3;
     g_window = CreateWindowExW(
