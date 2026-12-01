@@ -112,27 +112,59 @@ jobs:
           $installer = Get-ChildItem 'installer-out' -Filter '*.exe' | Select-Object -First 1
           if (-not $installer) { throw 'the installer was not produced' }
 
-          $notes = @(
-            "LiyanaSekara $version for Windows 10 and 11 (64-bit).",
+          # The release notes are the matching section of CHANGELOG.md. The
+          # checkout is the tag itself, so a release always carries the notes
+          # as they were written for that version.
+          $footer = @(
             "",
-            "Run the installer. Choose Sinhala with Win+Space and typing becomes Sinhala;",
-            "choose English and it is plain English again. The language list shows LiyanaSekara",
-            "as the Sinhala keyboard, and Ctrl+Alt+L or a double tap of Shift switches for a",
-            "single word.",
+            "## Installing",
             "",
-            "The tray icon now checks for updates on its own: when a newer release exists it",
-            "offers to download and install it, and 'Check for updates...' in its menu does the",
-            "same on demand.",
+            "Run the installer. Choose Sinhala with Win+Space and typing becomes",
+            "Sinhala; choose English and it is plain English again. Ctrl+Alt+L or a",
+            "double tap of Shift switches for a single word.",
             "",
-            "The installer asks for elevation, because it registers the keyboard and writes",
-            "to Program Files."
+            "The installer asks for elevation, because it registers the keyboard and",
+            "writes to Program Files."
           ) -join "`n"
+          $notes = $null
+          if (Test-Path CHANGELOG.md) {
+            $lines = Get-Content CHANGELOG.md -Encoding utf8
+            $capturing = $false
+            $section = New-Object System.Collections.Generic.List[string]
+            foreach ($line in $lines) {
+              if ($line -match '^## ') {
+                if ($capturing) { break }
+                if ($line -match "^## $version( |$)") { $capturing = $true }
+                continue
+              }
+              if ($capturing) { $section.Add($line) }
+            }
+            while ($section.Count -gt 0 -and $section[$section.Count - 1] -eq '') {
+              $section.RemoveAt($section.Count - 1)
+            }
+            if ($section.Count -gt 0) { $notes = ($section -join "`n") + "`n" + $footer }
+          }
+          if (-not $notes) {
+            Write-Output "CHANGELOG.md has no section for $version; falling back to the generic notes"
+            $notes = @(
+              "LiyanaSekara $version for Windows 10 and 11 (64-bit).",
+              "",
+              "Run the installer. Choose Sinhala with Win+Space and typing becomes Sinhala;",
+              "choose English and it is plain English again. Ctrl+Alt+L or a double tap of",
+              "Shift switches for a single word.",
+              "",
+              "The installer asks for elevation, because it registers the keyboard and",
+              "writes to Program Files."
+            ) -join "`n"
+          }
           $notes | Set-Content -Path release-notes.md -Encoding utf8
 
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            Write-Output "release $tag exists; replacing its installer"
+            Write-Output "release $tag exists; replacing its installer and notes"
             gh release upload $tag $installer.FullName --clobber
+            if ($LASTEXITCODE -ne 0) { throw "uploading $tag failed" }
+            gh release edit $tag --notes-file release-notes.md
           } else {
             gh release create $tag $installer.FullName --title "LiyanaSekara $version" --notes-file release-notes.md
           }
