@@ -70,6 +70,12 @@ ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0
 SetupLogging=yes
+; Restart Manager does the closing on an interactive install: the user sees
+; the standard "applications are using files" page and confirms. A silent run
+; (an in-app update) has nobody to ask, so PrepareToInstall stops the same
+; processes quietly there instead.
+CloseApplications=yes
+RestartApplications=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -151,8 +157,15 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  StopHook();
-  StopTsfHost();
+  { An interactive install leaves everything running, so Restart Manager gets
+    to ask the user which applications to close - silently killing programs
+    a user did not agree to close is not the Windows way. A silent run is an
+    in-app update: nobody is there to answer, so the hook and the DLL host
+    are stopped here and restarted by [Run]. }
+  if WizardSilent() then begin
+    StopHook();
+    StopTsfHost();
+  end;
   Result := '';
 end;
 

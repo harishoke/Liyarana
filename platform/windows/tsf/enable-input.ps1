@@ -28,7 +28,8 @@
 param(
     [string] $TipDll,
     [switch] $NoRegister,
-    [switch] $Remove
+    [switch] $Remove,
+    [switch] $Normalize
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,6 +120,20 @@ function Test-Result([string] $backup) {
     return $true
 }
 
+# Normalize is the hook's startup call: the list is checked, and only when
+# something else has crept in under Sinhala - a re-registration race, an
+# install that ran while ctfmon was down - is the fix path run. A clean list
+# costs one PowerShell process and touches nothing.
+if ($Normalize) {
+    $list = Get-WinUserLanguageList
+    $entry = $list | Where-Object { $_.LanguageTag -eq $langTag }
+    $tips = @($entry.InputMethodTips)
+    $substitutes = Get-ItemProperty -Path (Join-Path $layoutRoot 'Substitutes') -Name $layoutId -ErrorAction SilentlyContinue
+    if ($null -ne $entry -and $tips.Count -eq 1 -and $tips[0] -eq $tipId -and $null -ne $substitutes) {
+        exit 0
+    }
+}
+
 if ($Remove) {
     # The installer unregisters the DLL itself; what is left here is the user's
     # language list, which must not keep offering a keyboard that no longer exists.
@@ -128,7 +143,7 @@ if ($Remove) {
     exit 0
 }
 
-if (-not $NoRegister) {
+if (-not $NoRegister -and -not $Normalize) {
     Register-Tip $TipDll
     Write-Output "registered $TipDll"
 }

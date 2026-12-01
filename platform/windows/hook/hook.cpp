@@ -820,6 +820,42 @@ bool CreatePumpWindow(HINSTANCE instance) {
 // The mark ships next to the executable, so the tray shows LiyanaSekara's own icon
 // both from an installed copy and from a local build. A resource icon would need
 // rc.exe, which the local SDK does not carry.
+// A stray plain "Sinhala keyboard" can reappear under si after a re-register
+// race the installer cannot fully win, so the hook heals the list on start:
+// enable-input.ps1 -Normalize checks it and fixes it only when something
+// crept in. Nothing is asked of the user; a missing script (a local build) is
+// not an error.
+void NormalizeInputList() {
+    wchar_t module[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        return;
+    }
+    std::wstring dir(module, length);
+    const size_t slash = dir.find_last_of(L'\\');
+    if (slash == std::wstring::npos) {
+        return;
+    }
+    dir.resize(slash + 1);
+    std::wstring command = L"-NoProfile -ExecutionPolicy Bypass -File \"" + dir +
+                           L"enable-input.ps1\" -Normalize";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESHOWWINDOW;
+    startup.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION process{};
+    wchar_t* mutable_command = command.data();
+    if (CreateProcessW(L"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+                       mutable_command, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                       dir.c_str(), &startup, &process)) {
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        Log(L"input list normalization started");
+    } else {
+        Log(L"input list normalization not started error=%lu", GetLastError());
+    }
+}
+
 HICON LoadBrandIcon() {
     wchar_t module[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
@@ -976,6 +1012,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
     }
 
     AddTrayIcon(instance);
+
+    NormalizeInputList();
 
     // Start in step with the language that is already selected, then keep up with
     // Win+Space.
