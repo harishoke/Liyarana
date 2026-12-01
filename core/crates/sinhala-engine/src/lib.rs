@@ -255,7 +255,8 @@ mod tests {
             Step::Commit(text) => {
                 assert!(text.ends_with(' '), "separator survives: {text:?}");
                 assert!(
-                    text.chars().all(|ch| !('\u{0D80}'..='\u{0DFF}').contains(&ch)),
+                    text.chars()
+                        .all(|ch| !('\u{0D80}'..='\u{0DFF}').contains(&ch)),
                     "no Unicode Sinhala is left: {text:?}"
                 );
             }

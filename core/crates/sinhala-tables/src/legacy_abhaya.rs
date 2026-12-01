@@ -12,77 +12,290 @@
 
 /// Every mapping, longest Unicode key first.
 pub static ABHAYA: &[(&str, &str)] = &[
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "fCjH"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "fCjHd"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "fCjHda"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}", "fCja%"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}", "fCj%da"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "f\u{00CB}H"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "f\u{00CB}Hd"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "f\u{00CB}Hda"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}", "f\u{00CB}a%"),
-    ("\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}", "f\u{00CB}%da"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "f\u{2020}H"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "f\u{2020}Hd"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "f\u{2020}Hda"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}", "f\u{2020}a%"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}", "f\u{2020}%da"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "f\u{2026}H"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "f\u{2026}Hd"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "f\u{2026}Hda"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}", "f\u{2026}a%"),
-    ("\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}", "f\u{2026}%da"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "f\u{2021}H"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "f\u{2021}Hd"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "f\u{2021}Hda"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}", "f\u{2021}a%"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}", "f\u{2021}%da"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "fJOH"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "fJOHd"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "fJOHda"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}", "fJOa%"),
-    ("\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}", "fJO%da"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0D9A}\u{0DCA}\u{200D}\u{0DBA}", "lH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0D9B}\u{0DCA}\u{200D}\u{0DBA}", "LH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0D9C}\u{0DCA}\u{200D}\u{0DBA}", ".H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0D9D}\u{0DCA}\u{200D}\u{0DBA}", ">H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0D9E}\u{0DCA}\u{200D}\u{0DBA}", "XH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0D9F}\u{0DCA}\u{200D}\u{0DBA}", "\u{00D5}H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA0}\u{0DCA}\u{200D}\u{0DBA}", "pH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA1}\u{0DCA}\u{200D}\u{0DBA}", "PH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA2}\u{0DCA}\u{200D}\u{0DBA}", "cH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA3}\u{0DCA}\u{200D}\u{0DBA}", "\u{00AE}H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA4}\u{0DCA}\u{200D}\u{0DBA}", "[H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA5}\u{0DCA}\u{200D}\u{0DBA}", "{H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA6}\u{0DCA}\u{200D}\u{0DBA}", "`PH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA7}\u{0DCA}\u{200D}\u{0DBA}", "gH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA8}\u{0DCA}\u{200D}\u{0DBA}", "GH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DA9}\u{0DCA}\u{200D}\u{0DBA}", "vH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DAA}\u{0DCA}\u{200D}\u{0DBA}", "VH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DAB}\u{0DCA}\u{200D}\u{0DBA}", "KH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DAC}\u{0DCA}\u{200D}\u{0DBA}", "~H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DAD}\u{0DCA}\u{200D}\u{0DBA}", ";H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}", ":H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}", "oH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}", "OH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB1}\u{0DCA}\u{200D}\u{0DBA}", "kH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB3}\u{0DCA}\u{200D}\u{0DBA}", "|H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB4}\u{0DCA}\u{200D}\u{0DBA}", "mH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB5}\u{0DCA}\u{200D}\u{0DBA}", "MH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB6}\u{0DCA}\u{200D}\u{0DBA}", "nH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB7}\u{0DCA}\u{200D}\u{0DBA}", "NH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB8}\u{0DCA}\u{200D}\u{0DBA}", "uH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DB9}\u{0DCA}\u{200D}\u{0DBA}", "UH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DBA}\u{0DCA}\u{200D}\u{0DBA}", "hH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DBD}\u{0DCA}\u{200D}\u{0DBA}", ",H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}", "jH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC1}\u{0DCA}\u{200D}\u{0DBA}", "YH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}", "IH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC3}\u{0DCA}\u{200D}\u{0DBA}", "iH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC4}\u{0DCA}\u{200D}\u{0DBA}", "yH_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC5}\u{0DCA}\u{200D}\u{0DBA}", "<H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DC6}\u{0DCA}\u{200D}\u{0DBA}", "*H_"),
-    ("\u{0DBB}\u{0DCA}\u{200D}\u{0DCA}\u{200D}\u{0DBA}", "\u{0153}"),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}",
+        "fCjH",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}",
+        "fCjHd",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}",
+        "fCjHda",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}",
+        "fCja%",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}",
+        "fCj%da",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}",
+        "f\u{00CB}H",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}",
+        "f\u{00CB}Hd",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}",
+        "f\u{00CB}Hda",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}",
+        "f\u{00CB}a%",
+    ),
+    (
+        "\u{0D9A}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}",
+        "f\u{00CB}%da",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}",
+        "f\u{2020}H",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}",
+        "f\u{2020}Hd",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}",
+        "f\u{2020}Hda",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}",
+        "f\u{2020}a%",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}",
+        "f\u{2020}%da",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}",
+        "f\u{2026}H",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}",
+        "f\u{2026}Hd",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}",
+        "f\u{2026}Hda",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}",
+        "f\u{2026}a%",
+    ),
+    (
+        "\u{0DAD}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}",
+        "f\u{2026}%da",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}",
+        "f\u{2021}H",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}",
+        "f\u{2021}Hd",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}",
+        "f\u{2021}Hda",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}",
+        "f\u{2021}a%",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}",
+        "f\u{2021}%da",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}",
+        "fJOH",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}",
+        "fJOHd",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}",
+        "fJOHda",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDA}",
+        "fJOa%",
+    ),
+    (
+        "\u{0DB1}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBB}\u{0DDD}",
+        "fJO%da",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0D9A}\u{0DCA}\u{200D}\u{0DBA}",
+        "lH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0D9B}\u{0DCA}\u{200D}\u{0DBA}",
+        "LH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0D9C}\u{0DCA}\u{200D}\u{0DBA}",
+        ".H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0D9D}\u{0DCA}\u{200D}\u{0DBA}",
+        ">H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0D9E}\u{0DCA}\u{200D}\u{0DBA}",
+        "XH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0D9F}\u{0DCA}\u{200D}\u{0DBA}",
+        "\u{00D5}H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA0}\u{0DCA}\u{200D}\u{0DBA}",
+        "pH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA1}\u{0DCA}\u{200D}\u{0DBA}",
+        "PH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA2}\u{0DCA}\u{200D}\u{0DBA}",
+        "cH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA3}\u{0DCA}\u{200D}\u{0DBA}",
+        "\u{00AE}H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA4}\u{0DCA}\u{200D}\u{0DBA}",
+        "[H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA5}\u{0DCA}\u{200D}\u{0DBA}",
+        "{H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA6}\u{0DCA}\u{200D}\u{0DBA}",
+        "`PH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA7}\u{0DCA}\u{200D}\u{0DBA}",
+        "gH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA8}\u{0DCA}\u{200D}\u{0DBA}",
+        "GH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DA9}\u{0DCA}\u{200D}\u{0DBA}",
+        "vH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DAA}\u{0DCA}\u{200D}\u{0DBA}",
+        "VH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DAB}\u{0DCA}\u{200D}\u{0DBA}",
+        "KH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DAC}\u{0DCA}\u{200D}\u{0DBA}",
+        "~H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DAD}\u{0DCA}\u{200D}\u{0DBA}",
+        ";H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DAE}\u{0DCA}\u{200D}\u{0DBA}",
+        ":H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DAF}\u{0DCA}\u{200D}\u{0DBA}",
+        "oH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB0}\u{0DCA}\u{200D}\u{0DBA}",
+        "OH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB1}\u{0DCA}\u{200D}\u{0DBA}",
+        "kH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB3}\u{0DCA}\u{200D}\u{0DBA}",
+        "|H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB4}\u{0DCA}\u{200D}\u{0DBA}",
+        "mH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB5}\u{0DCA}\u{200D}\u{0DBA}",
+        "MH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB6}\u{0DCA}\u{200D}\u{0DBA}",
+        "nH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB7}\u{0DCA}\u{200D}\u{0DBA}",
+        "NH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB8}\u{0DCA}\u{200D}\u{0DBA}",
+        "uH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DB9}\u{0DCA}\u{200D}\u{0DBA}",
+        "UH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DBA}\u{0DCA}\u{200D}\u{0DBA}",
+        "hH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DBD}\u{0DCA}\u{200D}\u{0DBA}",
+        ",H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC0}\u{0DCA}\u{200D}\u{0DBA}",
+        "jH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC1}\u{0DCA}\u{200D}\u{0DBA}",
+        "YH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC2}\u{0DCA}\u{200D}\u{0DBA}",
+        "IH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC3}\u{0DCA}\u{200D}\u{0DBA}",
+        "iH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC4}\u{0DCA}\u{200D}\u{0DBA}",
+        "yH_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC5}\u{0DCA}\u{200D}\u{0DBA}",
+        "<H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DC6}\u{0DCA}\u{200D}\u{0DBA}",
+        "*H_",
+    ),
+    (
+        "\u{0DBB}\u{0DCA}\u{200D}\u{0DCA}\u{200D}\u{0DBA}",
+        "\u{0153}",
+    ),
     ("\u{0D9A}\u{0DCA}\u{200D}\u{0DBA}\u{0DD9}", "flH"),
     ("\u{0D9A}\u{0DCA}\u{200D}\u{0DBA}\u{0DDC}", "flHd"),
     ("\u{0D9A}\u{0DCA}\u{200D}\u{0DBA}\u{0DDD}", "flHda"),
@@ -1011,11 +1224,23 @@ mod tests {
 
     #[test]
     fn words_render_at_font_positions() {
-        assert_eq!(to_legacy("\u{0DC3}\u{0DD2}\u{0D82}\u{0DC4}\u{0DBD}"), "isxy,");
+        assert_eq!(
+            to_legacy("\u{0DC3}\u{0DD2}\u{0D82}\u{0DC4}\u{0DBD}"),
+            "isxy,"
+        );
         assert_eq!(to_legacy("\u{0DB4}\u{0DDC}\u{0DAD}"), "fmd;");
-        assert_eq!(to_legacy("\u{0D85}\u{0DB8}\u{0DCA}\u{0DB8}\u{0DCF}"), "w\u{00EF}ud");
-        assert_eq!(to_legacy("\u{0D9A}\u{0DCA}\u{200D}\u{0DBB}\u{0DD2}\u{0DBA}\u{0DCF}"), "l%shd");
-        assert_eq!(to_legacy("\u{0DA2}\u{0DBA}\u{0D9C}\u{0DCA}\u{200D}\u{0DBB}\u{0DC4}\u{0DAB}\u{0DBA}"), "ch.%yKh");
+        assert_eq!(
+            to_legacy("\u{0D85}\u{0DB8}\u{0DCA}\u{0DB8}\u{0DCF}"),
+            "w\u{00EF}ud"
+        );
+        assert_eq!(
+            to_legacy("\u{0D9A}\u{0DCA}\u{200D}\u{0DBB}\u{0DD2}\u{0DBA}\u{0DCF}"),
+            "l%shd"
+        );
+        assert_eq!(
+            to_legacy("\u{0DA2}\u{0DBA}\u{0D9C}\u{0DCA}\u{200D}\u{0DBB}\u{0DC4}\u{0DAB}\u{0DBA}"),
+            "ch.%yKh"
+        );
     }
 
     #[test]
