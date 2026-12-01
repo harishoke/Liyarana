@@ -159,9 +159,10 @@ end;
 { An earlier version shipped a TSF text service. Its CLSID was itself an input
   method - the extra keyboard in the switcher - and its DLL is mapped into
   ctfmon and every application that hosted it, which is why an update used to
-  stop the world. The registration goes first; the file is then deleted at the
-  next reboot, because a file that is still mapped cannot be removed and
-  closing the applications that map it is exactly what must not happen. }
+  stop the world. The registration goes first, and that alone is what made an
+  upgrade ask to close everything. The file goes next when nothing holds it
+  mapped; when ctfmon still does, it stays until the folder is removed, with no
+  registration pointing at it any more. }
 procedure RemoveOldTextService();
 var
   ResultCode: Integer;
@@ -172,7 +173,7 @@ begin
     exit;
   Exec(ExpandConstant('{sys}\regsvr32.exe'), '/s /u "' + Dll + '"', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  DeleteFile(Dll, True);
+  DeleteFile(Dll);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
