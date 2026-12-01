@@ -3,7 +3,7 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
-## Unreleased
+## 0.4.8 - 2026-12-01
 
 - Fixed: a second "Sinhala" keyboard kept reappearing in the Windows keyboard
   list after every update or sign-in. The repair script used to add the plain

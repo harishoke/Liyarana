@@ -4,32 +4,32 @@ version = 3
 
 [[package]]
 name = "sinhala-cli"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "sinhala-engine",
 ]
 
 [[package]]
 name = "sinhala-engine"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "sinhala-phonetic",
 ]
 
 [[package]]
 name = "sinhala-fixture"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "sinhala-phonetic",
 ]
 
 [[package]]
 name = "sinhala-phonetic"
-version = "0.4.7"
+version = "0.4.8"
 dependencies = [
  "sinhala-tables",
 ]
 
 [[package]]
 name = "sinhala-tables"
-version = "0.4.7"
+version = "0.4.8"
