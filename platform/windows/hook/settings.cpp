@@ -428,19 +428,30 @@ LRESULT CALLBACK ButtonProc(HWND button, UINT message, WPARAM wparam, LPARAM lpa
     return DefSubclassProc(button, message, wparam, lparam);
 }
 
-// A check row paints now, not whenever the queue goes idle. This process
-// also carries the keyboard hook, and while the user types, the queue is
-// anything but idle; a queued WM_PAINT can wait a perceptible time, which
-// reads as a checkbox that answers late. Forcing the paint on press and
-// release makes the row feel instant under any load.
+// A check row answers the mouse the moment the button goes down: the state
+// flips and paints right there. The button's own click fires on release, and
+// every second rapid press arrives as a double-click message the button may
+// treat differently - both reasons a fast toggler saw presses land late or
+// not at all. The press is handled here and the button never sees it, so it
+// never fires a second toggle; the keyboard keeps its click path.
 LRESULT CALLBACK CheckboxProc(HWND box, UINT message, WPARAM wparam, LPARAM lparam,
                                UINT_PTR id, DWORD_PTR) {
-    const LRESULT result = DefSubclassProc(box, message, wparam, lparam);
-    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP ||
-        message == WM_KEYDOWN || message == WM_KEYUP) {
+    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) {
+        SetFocus(box);
+        const int index = static_cast<int>(id) - kIdStartupCheck;
+        if (index >= 0 && index < 4) {
+            g_checked[index] = !g_checked[index];
+        }
+        InvalidateRect(box, nullptr, FALSE);
         UpdateWindow(box);
+        return 0;
     }
-    return result;
+    if (message == WM_KEYDOWN || message == WM_KEYUP) {
+        const LRESULT result = DefSubclassProc(box, message, wparam, lparam);
+        UpdateWindow(box);
+        return result;
+    }
+    return DefSubclassProc(box, message, wparam, lparam);
 }
 
 // Checkboxes are ours too: the exe has no manifest, so there are no visual

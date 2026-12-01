@@ -3,6 +3,24 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## 0.4.7 - 2026-12-01
+
+- Fixed: a literal 'z' appeared in Sinhala words at exactly the places the
+  engine had typed a zero-width joiner - the conjuncts (rakaransaya,
+  yansaya) and the split dead consonants. Some applications mangle those
+  injected code points; the joiners now go out as the Sinhala layout's own
+  real keys - the same keystrokes a typist on that layout makes - probed
+  from the layout at runtime. The rakaransaya and yansaya sequences and a
+  lone ZWJ each have a key; a non-Sinhala layout keeps the direct injection.
+- Fixed: the first letter after Win+Space still arrived in the language
+  just left, because the application answers with its old keyboard layout
+  until it has processed the switch. With exactly two layouts installed
+  the gesture is a toggle the hook can predict at the moment it ends, and
+  stale layout reads are ignored while the switch settles.
+- The check rows in Settings toggle on the press and paint right there,
+  instead of waiting for the release; every rapid press counts, including
+  the ones Windows reports as double-clicks.
+
 ## 0.4.6 - 2026-12-01
 
 - Settings answers clicks the moment they happen. The window rides the hook

@@ -171,6 +171,27 @@ HWND g_compose_window = nullptr;
 LANGID g_language = 0;
 bool g_have_language = false;
 
+// A Win+Space gesture ends the moment the language switches, but the
+// application's thread still answers GetKeyboardLayout with the old language
+// until it has processed the switch - on a busy application that is later than
+// the first key. With exactly two layouts, one of them Sinhala, the gesture is
+// a toggle the hook can predict; while the prediction settles the stale reads
+// are ignored.
+ULONGLONG g_language_settles_at = 0;
+LANGID g_layout_pair[2] = {};
+
+bool LanguagePairKnown() {
+    HKL layouts[8] = {};
+    const int count = GetKeyboardLayoutList(8, layouts);
+    if (count != 2 || (LOWORD(layouts[0]) != kSinhalaLang &&
+                       LOWORD(layouts[1]) != kSinhalaLang)) {
+        return false;
+    }
+    g_layout_pair[0] = LOWORD(layouts[0]);
+    g_layout_pair[1] = LOWORD(layouts[1]);
+    return true;
+}
+
 // The update the last check found, if any. Written on the message loop only.
 bool g_update_available = false;
 bool g_update_busy = false;
@@ -221,14 +242,89 @@ void ShowBalloon(const wchar_t* title, const wchar_t* text) {
     Shell_NotifyIconW(NIM_MODIFY, &icon);
 }
 
+// The language of the foreground thread; defined below, used in Render to
+// decide whether the Sinhala layout's own keys can type the joiners.
+LANGID ForegroundLanguage();
+
+// The Sinhala layout types the zero-width joiner itself: the rakaransaya and
+// yansaya sequences and a lone ZWJ are real keys on it. Some applications
+// mangle a KEYEVENTF_UNICODE packet for those code points - the joiner
+// surfaces as a literal 'z' in the middle of a word - while the same
+// applications handle real keystrokes, which is what a typist on that layout
+// produces, without trouble. When the foreground layout is Sinhala the joiners
+// therefore go out as the layout's own keys, probed at runtime so a layout
+// variant that moves them still works.
+struct JoinerKey {
+    bool found = false;
+    WORD vk = 0;
+    bool shift = false;
+};
+
+JoinerKey g_rakaransaya_key;
+JoinerKey g_yansaya_key;
+JoinerKey g_zwj_key;
+bool g_joiners_probed = false;
+
+bool MatchesSequence(const wchar_t* typed, int count, const wchar_t* want) {
+    for (int i = 0; i < count; ++i) {
+        if (typed[i] != want[i]) {
+            return false;
+        }
+    }
+    return want[count] == 0;
+}
+
+void ProbeJoinerKeys() {
+    g_joiners_probed = true;
+    const HKL sinhala = LoadKeyboardLayoutW(L"0000045B", 0);
+    if (sinhala == nullptr) {
+        return;
+    }
+    static const wchar_t kRakaransaya[] = {0x0DCA, 0x200D, 0x0DBB, 0};
+    static const wchar_t kYansaya[] = {0x0DCA, 0x200D, 0x0DBA, 0};
+    static const wchar_t kZwj[] = {0x200D, 0};
+    BYTE state[256] = {};
+    wchar_t typed[8] = {};
+    for (DWORD vk = 0x08; vk < 0x100; ++vk) {
+        for (int shift = 0; shift < 2; ++shift) {
+            ZeroMemory(state, sizeof(state));
+            if (shift != 0) {
+                state[VK_SHIFT] = 0x80;
+            }
+            const UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, sinhala);
+            const int count = ToUnicodeEx(vk, scan, state, typed, 8, 1, sinhala);
+            if (count <= 0) {
+                continue;
+            }
+            typed[count] = 0;
+            JoinerKey* hit = nullptr;
+            if (MatchesSequence(typed, count, kRakaransaya) && !g_rakaransaya_key.found) {
+                hit = &g_rakaransaya_key;
+            } else if (MatchesSequence(typed, count, kYansaya) && !g_yansaya_key.found) {
+                hit = &g_yansaya_key;
+            } else if (MatchesSequence(typed, count, kZwj) && !g_zwj_key.found) {
+                hit = &g_zwj_key;
+            }
+            if (hit != nullptr) {
+                hit->found = true;
+                hit->vk = static_cast<WORD>(vk);
+                hit->shift = shift != 0;
+            }
+        }
+    }
+}
+
 // Deletes and the text that replaces them go out together, so the application
 // sees one batch instead of a burst of separate calls.
 void Render(size_t deletes, const std::wstring& text) {
     if (deletes == 0 && text.empty()) {
         return;
     }
+    if (!g_joiners_probed) {
+        ProbeJoinerKeys();
+    }
     std::vector<INPUT> events;
-    events.reserve(deletes * 2 + text.size() * 2);
+    events.reserve(deletes * 2 + text.size() * 2 + 8);
     for (size_t i = 0; i < deletes; ++i) {
         INPUT down{};
         down.type = INPUT_KEYBOARD;
@@ -240,7 +336,11 @@ void Render(size_t deletes, const std::wstring& text) {
         events.push_back(down);
         events.push_back(up);
     }
-    for (wchar_t unit : text) {
+    // Real layout keys only help when the foreground really is on the Sinhala
+    // layout; a manual override types through an English layout, where those
+    // keys are letters.
+    const bool sinhala_layout = g_enabled && ForegroundLanguage() == kSinhalaLang;
+    auto push_unicode = [&events](wchar_t unit) {
         INPUT down{};
         down.type = INPUT_KEYBOARD;
         down.ki.wScan = unit;
@@ -251,6 +351,57 @@ void Render(size_t deletes, const std::wstring& text) {
         up.ki.dwExtraInfo = kOwnEvent;
         events.push_back(down);
         events.push_back(up);
+    };
+    auto push_layout_key = [&events](const JoinerKey& key) {
+        if (key.shift) {
+            INPUT shift_down{};
+            shift_down.type = INPUT_KEYBOARD;
+            shift_down.ki.wVk = VK_SHIFT;
+            shift_down.ki.dwExtraInfo = kOwnEvent;
+            events.push_back(shift_down);
+        }
+        INPUT down{};
+        down.type = INPUT_KEYBOARD;
+        down.ki.wVk = key.vk;
+        down.ki.dwExtraInfo = kOwnEvent;
+        INPUT up = down;
+        up.ki.dwFlags = KEYEVENTF_KEYUP;
+        up.ki.dwExtraInfo = kOwnEvent;
+        events.push_back(down);
+        events.push_back(up);
+        if (key.shift) {
+            INPUT shift_up{};
+            shift_up.type = INPUT_KEYBOARD;
+            shift_up.ki.wVk = VK_SHIFT;
+            shift_up.ki.dwFlags = KEYEVENTF_KEYUP;
+            shift_up.ki.dwExtraInfo = kOwnEvent;
+            events.push_back(shift_up);
+        }
+    };
+    auto at = [&text](size_t i, size_t n) {
+        return i + n <= text.size() ? text.substr(i, n) : std::wstring();
+    };
+    for (size_t i = 0; i < text.size(); ++i) {
+        const wchar_t a = text[i];
+        const wchar_t b = i + 1 < text.size() ? text[i + 1] : 0;
+        const wchar_t c = i + 2 < text.size() ? text[i + 2] : 0;
+        if (sinhala_layout && a == 0x0DCA && b == 0x200D && c == 0x0DBB &&
+            g_rakaransaya_key.found) {
+            push_layout_key(g_rakaransaya_key);
+            i += 2;
+            continue;
+        }
+        if (sinhala_layout && a == 0x0DCA && b == 0x200D && c == 0x0DBA &&
+            g_yansaya_key.found) {
+            push_layout_key(g_yansaya_key);
+            i += 2;
+            continue;
+        }
+        if (sinhala_layout && a == 0x200D && g_zwj_key.found) {
+            push_layout_key(g_zwj_key);
+            continue;
+        }
+        push_unicode(a);
     }
     const UINT sent = SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
     if (sent != events.size()) {
@@ -395,6 +546,13 @@ void FollowLanguage() {
     if (g_have_language && language == g_language) {
         return;
     }
+    // The application still reports the layout it had before the switch while
+    // it processes the change; the prediction window rides over those stale
+    // reads so the first key is not answered in the language just left.
+    if (g_language_settles_at != 0 && GetTickCount64() < g_language_settles_at) {
+        return;
+    }
+    g_language_settles_at = 0;
     g_language = language;
     g_have_language = true;
     SetEnabled(language == kSinhalaLang, true);
@@ -482,6 +640,21 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     // double tap. This has to be seen even while English is selected, or there
     // would be no way back.
     if ((info->flags & LLKHF_UP) != 0) {
+        // A Space released with Win held cycled the input language. With two
+        // layouts installed the new one is the other of the pair, and it is
+        // known here - before the application's thread has caught up, which is
+        // what decides the language of the first key after the switch.
+        if (vk == VK_SPACE && (Down(VK_LWIN) || Down(VK_RWIN)) && LanguagePairKnown()) {
+            const LANGID current = g_have_language ? g_language : ForegroundLanguage();
+            if (current != 0) {
+                const LANGID next =
+                    current == g_layout_pair[0] ? g_layout_pair[1] : g_layout_pair[0];
+                g_language = next;
+                g_have_language = true;
+                g_language_settles_at = GetTickCount64() + 1500;
+                SetEnabled(next == kSinhalaLang, true);
+            }
+        }
         if (vk == VK_LSHIFT || vk == VK_RSHIFT) {
             if (!g_config.double_tap_shift) {
                 return CallNextHookEx(g_hook, code, wparam, lparam);
