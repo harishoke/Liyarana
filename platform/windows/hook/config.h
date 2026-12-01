@@ -15,8 +15,6 @@ struct Config {
     bool double_tap_shift = true;
     // Ctrl+Alt+L to toggle the whole input path.
     bool ctrl_alt_l = true;
-    // The two-tone beep when the language is switched by hand.
-    bool sounds = true;
     // The hook in the user's Run key, independent of the installer's
     // all-users shortcut.
     bool run_at_signin = false;

@@ -27,4 +27,9 @@ void OnCheckResult(const wchar_t* status);
 // listener.
 bool Open();
 
+// Lets the settings window claim a message: Tab order, Enter on the default
+// button and Escape all come from IsDialogMessage. Returns true when the
+// message was handled and the host's loop should not dispatch it.
+bool HandleMessage(MSG* message);
+
 }  // namespace liyanasekara::settings

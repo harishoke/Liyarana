@@ -33,7 +33,6 @@ Config Load() {
     config.startup_check = ReadDword(key, L"StartupCheck", 1) != 0;
     config.double_tap_shift = ReadDword(key, L"DoubleTapShift", 1) != 0;
     config.ctrl_alt_l = ReadDword(key, L"CtrlAltL", 1) != 0;
-    config.sounds = ReadDword(key, L"Sounds", 1) != 0;
     RegCloseKey(key);
     config.run_at_signin = RunAtSignInEnabled();
     return config;
@@ -48,15 +47,12 @@ void Save(const Config& config) {
     const DWORD startup = config.startup_check ? 1 : 0;
     const DWORD shift = config.double_tap_shift ? 1 : 0;
     const DWORD hotkey = config.ctrl_alt_l ? 1 : 0;
-    const DWORD sounds = config.sounds ? 1 : 0;
     RegSetValueExW(key, L"StartupCheck", 0, REG_DWORD,
                    reinterpret_cast<const BYTE*>(&startup), sizeof(startup));
     RegSetValueExW(key, L"DoubleTapShift", 0, REG_DWORD,
                    reinterpret_cast<const BYTE*>(&shift), sizeof(shift));
     RegSetValueExW(key, L"CtrlAltL", 0, REG_DWORD,
                    reinterpret_cast<const BYTE*>(&hotkey), sizeof(hotkey));
-    RegSetValueExW(key, L"Sounds", 0, REG_DWORD,
-                   reinterpret_cast<const BYTE*>(&sounds), sizeof(sounds));
     RegCloseKey(key);
     SetRunAtSignIn(config.run_at_signin);
 }

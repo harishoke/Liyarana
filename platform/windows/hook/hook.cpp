@@ -357,23 +357,15 @@ void FlushComposition() {
 }
 
 // `quiet` is used when the change comes from the input language itself: Windows
-// already shows the language indicator, so a beep there would only be noise.
-// A switch by hand plays its own tone, which the settings can turn off.
+// already shows the language indicator, so feedback there would only be noise.
 void SetEnabled(bool enabled, bool quiet = false) {
+    (void)quiet;
     if (g_enabled == enabled) {
         return;
     }
     // Commit before switching off, so the word in progress is not lost.
     FlushComposition();
     g_enabled = enabled;
-    if (!quiet && g_config.sounds) {
-        if (enabled) {
-            Beep(880, 70);
-            Beep(1180, 70);
-        } else {
-            Beep(440, 120);
-        }
-    }
     RefreshTray();
     Log(L"enabled=%d quiet=%d", enabled ? 1 : 0, quiet ? 1 : 0);
 }
@@ -918,8 +910,8 @@ config::Config CurrentConfig() {
 void ApplyConfig(const config::Config& config) {
     g_config = config;
     config::Save(config);
-    Log(L"config applied startup_check=%d sounds=%d double_tap=%d ctrl_alt_l=%d sign_in=%d",
-        config.startup_check ? 1 : 0, config.sounds ? 1 : 0, config.double_tap_shift ? 1 : 0,
+    Log(L"config applied startup_check=%d double_tap=%d ctrl_alt_l=%d sign_in=%d",
+        config.startup_check ? 1 : 0, config.double_tap_shift ? 1 : 0,
         config.ctrl_alt_l ? 1 : 0, config.run_at_signin ? 1 : 0);
 }
 
@@ -1032,6 +1024,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
 
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+        if (liyanasekara::settings::HandleMessage(&message)) {
+            continue;
+        }
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
