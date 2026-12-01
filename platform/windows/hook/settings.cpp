@@ -428,6 +428,21 @@ LRESULT CALLBACK ButtonProc(HWND button, UINT message, WPARAM wparam, LPARAM lpa
     return DefSubclassProc(button, message, wparam, lparam);
 }
 
+// A check row paints now, not whenever the queue goes idle. This process
+// also carries the keyboard hook, and while the user types, the queue is
+// anything but idle; a queued WM_PAINT can wait a perceptible time, which
+// reads as a checkbox that answers late. Forcing the paint on press and
+// release makes the row feel instant under any load.
+LRESULT CALLBACK CheckboxProc(HWND box, UINT message, WPARAM wparam, LPARAM lparam,
+                               UINT_PTR id, DWORD_PTR) {
+    const LRESULT result = DefSubclassProc(box, message, wparam, lparam);
+    if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP ||
+        message == WM_KEYDOWN || message == WM_KEYUP) {
+        UpdateWindow(box);
+    }
+    return result;
+}
+
 // Checkboxes are ours too: the exe has no manifest, so there are no visual
 // styles to ask for a dark variant, and a native box would stay white in both
 // themes. A rounded square, brand fill when checked, the label to the right.
@@ -718,7 +733,9 @@ void SwitchPane(int pane) {
     }
     for (int i = 0; i < kPaneCount; ++i) {
         InvalidateRect(GetDlgItem(g_window, kIdNavBase + i), nullptr, FALSE);
+        UpdateWindow(GetDlgItem(g_window, kIdNavBase + i));
     }
+    UpdateWindow(g_window);
 }
 
 LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -734,6 +751,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM l
                     // The owner-drawn check row owns its own state.
                     g_checked[id - kIdStartupCheck] = !g_checked[id - kIdStartupCheck];
                     InvalidateRect(reinterpret_cast<HWND>(lparam), nullptr, FALSE);
+                    UpdateWindow(reinterpret_cast<HWND>(lparam));
                     return 0;
                 }
                 switch (id) {
@@ -925,6 +943,7 @@ void BuildWindow(HWND window) {
     for (int i = 0; i < 4; ++i) {
         HWND box = AddControl(window, L"BUTTON", kRows[i].text,
                               BS_AUTOCHECKBOX | BS_OWNERDRAW, kRows[i].id, body);
+        SetWindowSubclass(box, CheckboxProc, static_cast<UINT_PTR>(kRows[i].id), 0);
         Place(box, kContentX, 124 + i * 36, kContentW, 30);
         general.push_back(box);
     }
