@@ -38,7 +38,10 @@
 
 #define DistDir "..\..\..\dist"
 #define BrandDir "..\..\..\assets\brand"
-#define IconFile "{#BrandDir}\liyanasekara.ico"
+; A literal path, not {#BrandDir}: a define that nests another define is not
+; re-expanded when SetupIconFile reads it, and the compile fails looking for a
+; file literally named "{#BrandDir}\liyanasekara.ico".
+#define IconFile "..\..\..\assets\brand\liyanasekara.ico"
 
 [Setup]
 AppId={#MyAppId}
@@ -77,7 +80,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 WelcomeLabel1=LiyanaSekara Setup
 WelcomeLabel2=This will install [name/ver] on your computer.%n%nChoose Sinhala with Win+Space and any keyboard types Sinhala; Ctrl+Alt+L or a double tap of Shift switches a single word back to English.%n%nIt is recommended that you close all other applications before continuing.%n%nClick Next to continue.
 FinishedHeadingLabel=LiyanaSekara installed
-FinishedLabel1=Setup has finished installing [name/ver] on this computer.%n%nChoose Sinhala with Win+Space to start typing. The tray icon shows the state and checks for updates.
+FinishedLabel=Setup has finished installing [name/ver] on this computer.%n%nChoose Sinhala with Win+Space to start typing. The tray icon shows the state and checks for updates.
 
 [Tasks]
 Name: "startup"; Description: "Start LiyanaSekara when I sign in (recommended)"; GroupDescription: "Startup:"
