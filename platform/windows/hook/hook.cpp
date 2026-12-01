@@ -49,6 +49,9 @@
 
 #include "composition.h"
 #include "../tsf/src/engine_ffi.h"
+#include "config.h"
+#include "host.h"
+#include "settings.h"
 #include "updater.h"
 
 namespace {
@@ -59,7 +62,7 @@ constexpr UINT kTrayId = 1;
 constexpr UINT kMenuSinhala = 1;
 constexpr UINT kMenuEnglish = 2;
 constexpr UINT kMenuExit = 3;
-constexpr UINT kMenuUpdate = 4;
+constexpr UINT kMenuSettings = 4;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -173,6 +176,14 @@ bool g_update_available = false;
 bool g_update_busy = false;
 std::wstring g_update_version;
 std::wstring g_update_url;
+
+// The user's settings, read at startup and replaced whole by the settings
+// window. The hook consults the one copy on every keystroke.
+liyanasekara::config::Config g_config;
+
+// A second instance started with --settings asks the running one to open the
+// settings window through this broadcast message; registered at startup.
+UINT g_show_settings = 0;
 
 const wchar_t* TrayTip() {
     return g_enabled ? L"LiyanaSekara: Sinhala (Win+Space for English)"
@@ -347,6 +358,7 @@ void FlushComposition() {
 
 // `quiet` is used when the change comes from the input language itself: Windows
 // already shows the language indicator, so a beep there would only be noise.
+// A switch by hand plays its own tone, which the settings can turn off.
 void SetEnabled(bool enabled, bool quiet = false) {
     if (g_enabled == enabled) {
         return;
@@ -354,7 +366,7 @@ void SetEnabled(bool enabled, bool quiet = false) {
     // Commit before switching off, so the word in progress is not lost.
     FlushComposition();
     g_enabled = enabled;
-    if (!quiet) {
+    if (!quiet && g_config.sounds) {
         if (enabled) {
             Beep(880, 70);
             Beep(1180, 70);
@@ -479,6 +491,9 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     // would be no way back.
     if ((info->flags & LLKHF_UP) != 0) {
         if (vk == VK_LSHIFT || vk == VK_RSHIFT) {
+            if (!g_config.double_tap_shift) {
+                return CallNextHookEx(g_hook, code, wparam, lparam);
+            }
             const ULONGLONG now = GetTickCount64();
             if (g_shift_tap_pending && now - g_last_shift_up <= kDoubleTapMs) {
                 g_shift_tap_pending = false;
@@ -514,6 +529,10 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
 
     // Ctrl+Alt+L switches the whole input path on or off.
     if (ctrl && alt && vk == 'L') {
+        if (!g_config.ctrl_alt_l) {
+            FlushComposition();
+            return CallNextHookEx(g_hook, code, wparam, lparam);
+        }
         SetEnabled(!g_enabled);
         return 1;
     }
@@ -639,6 +658,7 @@ void OnUpdateChecked(WPARAM wparam, LPARAM lparam) {
     std::unique_ptr<liyanasekara::updater::CheckResult> result(
         reinterpret_cast<liyanasekara::updater::CheckResult*>(lparam));
     g_update_busy = false;
+    const bool to_settings = liyanasekara::settings::Open();
     switch (static_cast<liyanasekara::updater::CheckStatus>(wparam)) {
         case liyanasekara::updater::CheckStatus::Available:
             g_update_available = true;
@@ -647,16 +667,26 @@ void OnUpdateChecked(WPARAM wparam, LPARAM lparam) {
             Log(L"update: %s available", result->version.c_str());
             ShowBalloon((L"LiyanaSekara " + result->version + L" is available").c_str(),
                         L"Click here to download and install.");
+            if (to_settings) {
+                liyanasekara::settings::OnCheckResult(
+                    (L"Version " + result->version + L" is available.").c_str());
+            }
             break;
         case liyanasekara::updater::CheckStatus::UpToDate:
             Log(L"update: up to date (%s)", result->version.c_str());
-            if (result->manual) {
+            if (to_settings) {
+                liyanasekara::settings::OnCheckResult(
+                    (L"You are up to date - version " + result->version + L".").c_str());
+            } else if (result->manual) {
                 ShowBalloon(L"LiyanaSekara", L"You are up to date.");
             }
             break;
         default:
             Log(L"update: check failed");
-            if (result->manual) {
+            if (to_settings) {
+                liyanasekara::settings::OnCheckResult(
+                    L"Could not reach GitHub. Try again later.");
+            } else if (result->manual) {
                 ShowBalloon(L"LiyanaSekara", L"Could not reach GitHub. Try again later.");
             }
             break;
@@ -671,9 +701,15 @@ void OnUpdateDownloaded(WPARAM wparam, LPARAM lparam) {
             liyanasekara::updater::DownloadStatus::Ok &&
         !result->path.empty()) {
         Log(L"update: installer at %s", result->path.c_str());
+        if (liyanasekara::settings::Open()) {
+            liyanasekara::settings::OnCheckResult(L"Downloaded. The installer is starting...");
+        }
         RunInstaller(result->path);
     } else {
         Log(L"update: download failed");
+        if (liyanasekara::settings::Open()) {
+            liyanasekara::settings::OnCheckResult(L"Could not download the update.");
+        }
         ShowBalloon(L"LiyanaSekara", L"Could not download the update.");
     }
 }
@@ -690,7 +726,7 @@ void ShowTrayMenu() {
                 L"Sinhala\tCtrl+Alt+L");
     AppendMenuW(menu, MF_STRING | (g_enabled ? 0 : MF_CHECKED), kMenuEnglish, L"English");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kMenuUpdate, L"Check for updates...");
+    AppendMenuW(menu, MF_STRING, kMenuSettings, L"Settings...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuExit, L"Exit");
 
@@ -709,12 +745,8 @@ void ShowTrayMenu() {
         case kMenuEnglish:
             SetEnabled(false);
             break;
-        case kMenuUpdate:
-            if (g_update_available) {
-                AskInstallUpdate();
-            } else {
-                CheckForUpdates(true);
-            }
+        case kMenuSettings:
+            liyanasekara::settings::Show();
             break;
         case kMenuExit:
             PostMessageW(g_pump, WM_CLOSE, 0, 0);
@@ -760,6 +792,12 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
             PostQuitMessage(0);
             return 0;
         default:
+            // The --settings relay: a second instance broadcast this so the
+            // running one opens the settings window.
+            if (g_show_settings != 0 && message == g_show_settings) {
+                liyanasekara::settings::Show();
+                return 0;
+            }
             return DefWindowProcW(window, message, wparam, lparam);
     }
 }
@@ -772,10 +810,10 @@ bool CreatePumpWindow(HINSTANCE instance) {
     if (RegisterClassW(&window_class) == 0) {
         return false;
     }
-    // Message-only: nothing to show, but it gives the queue and the tray icon a
-    // home.
-    g_pump = CreateWindowExW(0, window_class.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE,
-                             nullptr, instance, nullptr);
+    // Hidden but a real top-level window, not message-only: broadcasts like the
+    // --settings relay only reach top-level windows. Nothing is ever shown.
+    g_pump = CreateWindowExW(0, window_class.lpszClassName, L"", WS_OVERLAPPED, 0, 0, 0,
+                             0, nullptr, nullptr, instance, nullptr);
     return g_pump != nullptr;
 }
 
@@ -820,11 +858,66 @@ void AddTrayIcon(HINSTANCE instance) {
 
 }  // namespace
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
+namespace liyanasekara::host {
+
+const wchar_t* Version() {
+    static std::wstring version;
+    if (version.empty()) {
+        const char* narrow = liyanasekara::Engine::version();
+        if (narrow != nullptr) {
+            const int units = MultiByteToWideChar(CP_UTF8, 0, narrow, -1, nullptr, 0);
+            if (units > 0) {
+                version.resize(static_cast<size_t>(units) - 1);
+                MultiByteToWideChar(CP_UTF8, 0, narrow, -1, version.data(), units);
+            }
+        }
+    }
+    return version.c_str();
+}
+
+config::Config CurrentConfig() {
+    return g_config;
+}
+
+void ApplyConfig(const config::Config& config) {
+    g_config = config;
+    config::Save(config);
+    Log(L"config applied startup_check=%d sounds=%d double_tap=%d ctrl_alt_l=%d sign_in=%d",
+        config.startup_check ? 1 : 0, config.sounds ? 1 : 0, config.double_tap_shift ? 1 : 0,
+        config.ctrl_alt_l ? 1 : 0, config.run_at_signin ? 1 : 0);
+}
+
+bool UpdateAvailable() {
+    return g_update_available;
+}
+
+void CheckForUpdates() {
+    // Unqualified names here would find this function again; the hook's own
+    // helpers are at the file's global scope behind the anonymous namespace.
+    if (g_update_available) {
+        ::AskInstallUpdate();
+    } else {
+        ::CheckForUpdates(true);
+    }
+}
+
+}  // namespace liyanasekara::host
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
+    // One instance owns the hooks. A second one started with --settings only
+    // asks the running one to open its settings window; anything else just
+    // leaves.
+    const bool want_settings =
+        command_line != nullptr && wcsstr(command_line, L"--settings") != nullptr;
+    g_show_settings = RegisterWindowMessageW(L"LiyanaSekaraShowSettings");
     HANDLE single = CreateMutexW(nullptr, TRUE, L"LiyanaSekaraHookHost");
     if (single == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
-        Log(L"another hook host is already running");
-        return 1;
+        if (want_settings) {
+            PostMessageW(HWND_BROADCAST, g_show_settings, 0, 0);
+        } else {
+            Log(L"another hook host is already running");
+        }
+        return 0;
     }
 
     QueryPerformanceFrequency(&g_clock_frequency);
@@ -836,6 +929,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     timeBeginPeriod(1);
     g_allow_injected = GetEnvironmentVariableW(L"LIYANASEKARA_ALLOW_INJECTED", nullptr, 0) != 0;
     g_verbose = GetEnvironmentVariableW(L"LIYANASEKARA_VERBOSE", nullptr, 0) != 0;
+    g_config = liyanasekara::config::Load();
 
     g_engine = new (std::nothrow) liyanasekara::Engine(SA_MODE_PHONETIC);
     if (g_engine == nullptr || !g_engine->valid()) {
@@ -872,7 +966,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     // Win+Space.
     FollowLanguage();
     SetTimer(g_pump, kLanguageTimer, kLanguagePollMs, nullptr);
-    SetTimer(g_pump, kUpdateTimer, kUpdateCheckDelayMs, nullptr);
+    if (g_config.startup_check) {
+        SetTimer(g_pump, kUpdateTimer, kUpdateCheckDelayMs, nullptr);
+    }
+    if (want_settings) {
+        liyanasekara::settings::Show();
+    }
 
     Log(L"hook ready abi=%u version=%S allow_injected=%d verbose=%d",
         liyanasekara::Engine::abi_version(), liyanasekara::Engine::version(),

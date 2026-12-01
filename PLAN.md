@@ -467,3 +467,12 @@ letting the layout do it, so `1`, `.`, `=`, `,` and friends are always ASCII:
 Verified by reading the document back: codepoints `49,46,50,61,3482`. That also
 makes the `Substitutes` trick unnecessary for correctness, though it stays as the
 harmless original setting.
+
+### Realtime phonetic-to-legacy (FM Abhaya) output - later
+
+The engine already knows the legacy keymap and legacy output tables, but the
+hook today always commits Unicode. The next planned feature is a mode where the
+composition renders to FM Abhaya legacy fonts in real time, the same streaming
+way Unicode is produced now - for MS Office users whose templates are built on
+those fonts. Settings page groundwork (the config registry keys and the
+settings window) is where the mode switch will land.

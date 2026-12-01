@@ -89,11 +89,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#DistDir}\liyanasekara-hook.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\liyanasekara.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#DistDir}\tip_x64.dll"; DestDir: "{app}"; Flags: ignoreversion
+; restartreplace: a text service DLL gets mapped into every app that hosted it,
+; and one of them may refuse to close during an update. Better a reboot-time
+; swap than a failed upgrade.
+Source: "{#DistDir}\tip_x64.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 Source: "{#DistDir}\enable-input.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\LiyanaSekara Settings"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--settings"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup
@@ -107,6 +111,9 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 ; A silent run is an update the tray host downloaded and launched: the old
 ; process was stopped below, so the new one starts again here, as the user.
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent
+; ctfmon was stopped so the old DLL could be replaced; start it again, as the
+; user, so the keyboard list is whole without waiting for the next sign-in.
+Filename: "{sys}\ctfmon.exe"; Flags: nowait runhidden runasoriginaluser
 
 [UninstallRun]
 ; Drop the language entry first: after the DLL is gone the entry would name a
@@ -126,9 +133,24 @@ begin
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+{ The text service DLL is mapped into ctfmon and every TSF-aware application
+  that hosted it, which is what made an upgrade collide with the previous
+  version. ctfmon is the one that reliably holds the file on this machine, and
+  it is started again in [Run] once the new DLL is in place. Only an upgrade
+  needs this - a first install has no old DLL for anyone to hold. }
+procedure StopTsfHost();
+var
+  ResultCode: Integer;
+begin
+  if FileExists(ExpandConstant('{app}\tip_x64.dll')) then
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM ctfmon.exe /F', '',
+         SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   StopHook();
+  StopTsfHost();
   Result := '';
 end;
 
