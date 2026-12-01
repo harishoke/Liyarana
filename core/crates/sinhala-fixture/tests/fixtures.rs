@@ -23,7 +23,10 @@ fn fixtures_pass() {
         failed.len(),
         total
     );
-    assert!(total > 50, "the fixtures stopped parsing: only {total} cases");
+    assert!(
+        total > 50,
+        "the fixtures stopped parsing: only {total} cases"
+    );
 }
 
 // ------------------------------------------------------------------- stress
@@ -95,7 +98,11 @@ fn backspace_clears_random_words_completely() {
             assert!(pending.backspace(), "retraction ran dry on {word:?}");
         }
         assert!(pending.is_empty(), "buffer survived retraction on {word:?}");
-        assert_eq!(pending.render(), "", "empty buffer renders text on {word:?}");
+        assert_eq!(
+            pending.render(),
+            "",
+            "empty buffer renders text on {word:?}"
+        );
     }
 }
 

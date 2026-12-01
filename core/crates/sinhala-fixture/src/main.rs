@@ -20,7 +20,12 @@ fn first_diff(expected: &str, got: &str) -> String {
             .map(|c| format!("{c}({:04X}) ", *c as u32))
             .collect()
     };
-    format!("at char {}: expected [...{}] got [...{}]", at, show(&e), show(&g))
+    format!(
+        "at char {}: expected [...{}] got [...{}]",
+        at,
+        show(&e),
+        show(&g)
+    )
 }
 
 fn main() {

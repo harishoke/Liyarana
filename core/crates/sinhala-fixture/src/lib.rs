@@ -56,7 +56,11 @@ pub struct Case {
 const ERRATA: &[(&str, &str, &str)] = &[
     // The input carries a stray `t` (`sktruthika`); the expected කෘ needs
     // `skruthika`, and the md's own 5A table spells the word that way.
-    ("saaxsktruthika", "saaxskruthika", "fixture input has a stray t"),
+    (
+        "saaxsktruthika",
+        "saaxskruthika",
+        "fixture input has a stray t",
+    ),
     // `qhuH` cannot be දුඃ - the h is spurious in the input.
     ("qhuHkhitha", "quHkhitha", "fixture input has a stray h"),
     // `c` is not a key in this scheme; the expected කෞ belongs to `kau`.
@@ -68,7 +72,11 @@ const ERRATA: &[(&str, &str, &str)] = &[
 /// runner checks it against those table values.
 const BACKSPACE_ERRATA: &[(&str, &str, &str)] = &[
     // 5B says `gazg` is ගඟ්; the backspace table allows only ග.
-    ("gazga", "\u{0D9C}\u{0D9F}\u{0DCA}", "allowed output contradicts 5B"),
+    (
+        "gazga",
+        "\u{0D9C}\u{0D9F}\u{0DCA}",
+        "allowed output contradicts 5B",
+    ),
 ];
 
 /// Expected-output corrections for fixture cases whose expected text
@@ -76,8 +84,11 @@ const BACKSPACE_ERRATA: &[(&str, &str, &str)] = &[
 const EXPECTED_ERRATA: &[(&str, &str, &str)] = &[
     // 5C expects dh+i to be ධි, but the fixture's own consonant table maps
     // dh -> ද (it is dhha -> ධ); the engine follows the table.
-    ("nivaaradhi", "\u{0DB1}\u{0DD2}\u{0DC0}\u{0DCF}\u{0DBB}\u{0DAF}\u{0DD2}",
-        "expected contradicts the consonant table"),
+    (
+        "nivaaradhi",
+        "\u{0DB1}\u{0DD2}\u{0DC0}\u{0DCF}\u{0DBB}\u{0DAF}\u{0DD2}",
+        "expected contradicts the consonant table",
+    ),
 ];
 
 /// Word-level input fixes inside the marathon paragraphs: applied as
@@ -85,16 +96,28 @@ const EXPECTED_ERRATA: &[(&str, &str, &str)] = &[
 const PARAGRAPH_FIXES: &[(&str, &str, &str)] = &[
     // ඟ is typed zg in this scheme; the paragraphs spell ළඟ as `Laga`
     // and සුළඟ as `suLaga`.
-    ("Laga", "Lazga", "paragraph input spells the sanyaka ඟ as ga"),
+    (
+        "Laga",
+        "Lazga",
+        "paragraph input spells the sanyaka ඟ as ga",
+    ),
     // ද is typed dh; the paragraph wrote the sound with a bare d.
     ("nidahaswa", "nidhahaswa", "paragraph input types ද as d"),
     // ධ is typed dhh; the paragraph wrote it as dh.
     ("aadhunika", "aadhhunika", "paragraph input types ධ as dh"),
     // වූ needs uu; the paragraph left one u out.
-    ("pAwAthwuweeya", "pAwAthwuuweeya", "paragraph input drops a u from වූ"),
+    (
+        "pAwAthwuweeya",
+        "pAwAthwuuweeya",
+        "paragraph input drops a u from වූ",
+    ),
     // The stray letters the word-level errata list carries, which also appear
     // inside the paragraphs: a t too many before කෘ, an h inside දුඃ.
-    ("saaxsktruthika", "saaxskruthika", "paragraph input has a stray t"),
+    (
+        "saaxsktruthika",
+        "saaxskruthika",
+        "paragraph input has a stray t",
+    ),
     ("qhuHkhitha", "quHkhitha", "paragraph input has a stray h"),
 ];
 
@@ -472,7 +495,11 @@ fn run_automated_fixture(results: &mut Vec<Case>) {
     let markdown = read_fixture(AUTOMATED_FIXTURE);
     let json = parse_json(&markdown);
 
-    for group in json.get("word_and_phrase_tests").into_iter().flat_map(Json::as_arr) {
+    for group in json
+        .get("word_and_phrase_tests")
+        .into_iter()
+        .flat_map(Json::as_arr)
+    {
         for case in group.get("cases").into_iter().flat_map(Json::as_arr) {
             let input = case.get("input").map(Json::as_str).unwrap_or("");
             let expected = case.get("expected").map(Json::as_str).unwrap_or("");
@@ -480,7 +507,11 @@ fn run_automated_fixture(results: &mut Vec<Case>) {
         }
     }
 
-    for stream in json.get("keystroke_stream_tests").into_iter().flat_map(Json::as_arr) {
+    for stream in json
+        .get("keystroke_stream_tests")
+        .into_iter()
+        .flat_map(Json::as_arr)
+    {
         let name = stream.get("name").map(Json::as_str).unwrap_or("");
         let mut pending = Phonetic::new();
         for (index, step) in stream
@@ -505,13 +536,20 @@ fn run_automated_fixture(results: &mut Vec<Case>) {
         }
     }
 
-    for test in json.get("backspace_tests").into_iter().flat_map(Json::as_arr) {
+    for test in json
+        .get("backspace_tests")
+        .into_iter()
+        .flat_map(Json::as_arr)
+    {
         let initial_input = test.get("initial_input").map(Json::as_str).unwrap_or("");
         let initial_output = test.get("initial_output").map(Json::as_str).unwrap_or("");
-        let backspaces = test.get("backspace_count").map(|v| match v {
-            Json::Num(n) => *n as usize,
-            _ => 0,
-        }).unwrap_or(0);
+        let backspaces = test
+            .get("backspace_count")
+            .map(|v| match v {
+                Json::Num(n) => *n as usize,
+                _ => 0,
+            })
+            .unwrap_or(0);
 
         // Cases the fixture contradicts itself on: check against the value
         // its own keystroke tables give instead.
@@ -541,15 +579,23 @@ fn run_automated_fixture(results: &mut Vec<Case>) {
             pending.backspace();
         }
         let after = pending.render();
-        ok = ok && allowed.iter().any(|allowed| *allowed == after);
+        ok = ok && allowed.contains(&after);
 
         // Nothing the fixture forbids may appear.
-        for forbidden in test.get("forbidden_outputs").into_iter().flat_map(Json::as_arr) {
+        for forbidden in test
+            .get("forbidden_outputs")
+            .into_iter()
+            .flat_map(Json::as_arr)
+        {
             if loose_unescape(forbidden.as_str()) == after {
                 ok = false;
             }
         }
-        for suffix in test.get("forbidden_suffixes").into_iter().flat_map(Json::as_arr) {
+        for suffix in test
+            .get("forbidden_suffixes")
+            .into_iter()
+            .flat_map(Json::as_arr)
+        {
             if after.ends_with(&loose_unescape(suffix.as_str())) {
                 ok = false;
             }
