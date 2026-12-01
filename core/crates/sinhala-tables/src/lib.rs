@@ -4,6 +4,8 @@
 //! U+0D80..U+0DFF block. Consumption is longest-key-first, so `thh` wins over
 //! `th` and `th` wins over `t`. Table order does not matter.
 
+pub mod legacy_abhaya;
+
 /// Al-lakuna (U+0DCA), the virama that removes a consonant's inherent vowel.
 pub const HAL: char = '\u{0DCA}';
 

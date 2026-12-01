@@ -6,6 +6,7 @@
 pub mod ffi;
 
 use sinhala_phonetic::Phonetic;
+use sinhala_tables::legacy_abhaya;
 
 /// Which conversion the engine is running.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,7 +15,8 @@ pub enum Mode {
     Phonetic,
     /// Keys at legacy font positions to Unicode Sinhala. Not wired yet.
     LegacyKeymap,
-    /// Singlish keystrokes rendered as legacy font code points. Not wired yet.
+    /// Singlish keystrokes rendered as legacy font code points - FM Abhaya's
+    /// ASCII positions - so a document in that font shows Sinhala.
     LegacyOutput,
     /// Whole-run legacy text to Unicode. Not wired yet.
     Transcode,
@@ -40,9 +42,10 @@ impl Mode {
         }
     }
 
-    /// Whether the mode is implemented. The legacy modes land in P2.
+    /// Whether the mode is implemented. Legacy keymap and whole-run transcoding
+    /// still wait on their own input paths.
     pub fn is_wired(self) -> bool {
-        matches!(self, Mode::Phonetic)
+        matches!(self, Mode::Phonetic | Mode::LegacyOutput)
     }
 }
 
@@ -105,7 +108,8 @@ impl Engine {
         if !ch.is_ascii_alphabetic() {
             return self.terminate(ch);
         }
-        Step::Compose(self.phonetic.push(ch))
+        let text = self.phonetic.push(ch);
+        Step::Compose(self.rendered(text))
     }
 
     fn terminate(&mut self, ch: char) -> Step {
@@ -114,7 +118,17 @@ impl Engine {
         }
         let mut text = self.phonetic.take();
         text.push(ch);
-        Step::Commit(text)
+        Step::Commit(self.rendered(text))
+    }
+
+    /// The text as the mode publishes it. Only the legacy mode changes it: the
+    /// phonetic path composes Unicode, and a document in FM Abhaya needs the
+    /// font's own positions instead.
+    fn rendered(&self, text: String) -> String {
+        match self.mode {
+            Mode::LegacyOutput => legacy_abhaya::to_legacy(&text),
+            _ => text,
+        }
     }
 
     /// Retract one keystroke.
@@ -130,7 +144,7 @@ impl Engine {
         if self.phonetic.is_empty() {
             Step::Commit(String::new())
         } else {
-            Step::Compose(self.phonetic.render())
+            Step::Compose(self.rendered(self.phonetic.render()))
         }
     }
 
@@ -140,7 +154,8 @@ impl Engine {
         if self.phonetic.is_empty() {
             Step::Consume
         } else {
-            Step::Commit(self.phonetic.take())
+            let text = self.phonetic.take();
+            Step::Commit(self.rendered(text))
         }
     }
 
@@ -202,10 +217,49 @@ mod tests {
 
     #[test]
     fn unwired_modes_pass_everything_through() {
-        for mode in [Mode::LegacyKeymap, Mode::LegacyOutput, Mode::Transcode] {
+        for mode in [Mode::LegacyKeymap, Mode::Transcode] {
             let mut engine = Engine::new(mode);
             assert_eq!(engine.feed_char('a'), Step::PassThrough);
             assert_eq!(engine.backspace(), Step::PassThrough);
+        }
+    }
+
+    #[test]
+    fn legacy_output_is_the_table_applied_to_the_unicode_word() {
+        let mut unicode = Engine::new(Mode::Phonetic);
+        for ch in "pota".chars() {
+            unicode.feed_char(ch);
+        }
+        let word = match unicode.flush() {
+            Step::Commit(word) => word,
+            other => panic!("a composition commits, got {other:?}"),
+        };
+
+        let mut legacy = Engine::new(Mode::LegacyOutput);
+        for ch in "pota".chars() {
+            legacy.feed_char(ch);
+        }
+        assert_eq!(
+            legacy.flush(),
+            Step::Commit(sinhala_tables::legacy_abhaya::to_legacy(&word))
+        );
+    }
+
+    #[test]
+    fn legacy_output_keeps_the_separator_and_leaves_no_unicode() {
+        let mut legacy = Engine::new(Mode::LegacyOutput);
+        for ch in "pota".chars() {
+            legacy.feed_char(ch);
+        }
+        match legacy.feed_char(' ') {
+            Step::Commit(text) => {
+                assert!(text.ends_with(' '), "separator survives: {text:?}");
+                assert!(
+                    text.chars().all(|ch| !('\u{0D80}'..='\u{0DFF}').contains(&ch)),
+                    "no Unicode Sinhala is left: {text:?}"
+                );
+            }
+            other => panic!("a separator commits, got {other:?}"),
         }
     }
 

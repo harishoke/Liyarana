@@ -1033,7 +1033,7 @@ void BuildWindow(HWND window) {
     constexpr Row kModeRows[] = {
         {L"Phonetic: type Singlish (ayubowan becomes \u0D85\u0DBA\u0DD4\u0DB6\u0DDC\u0DC0\u0DB1\u0DCA)",
          kIdModePhonetic},
-        {L"Legacy: type the classic Sinhala typewriter layout", kIdModeLegacy},
+        {L"Legacy: FM Abhaya positions, for documents in that ASCII font", kIdModeLegacy},
         {L"Dark mode (overrides the system theme)", kIdTheme},
     };
     for (int i = 0; i < 3; ++i) {

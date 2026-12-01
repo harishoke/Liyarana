@@ -61,6 +61,7 @@ class Engine {
 
     bool valid() const { return handle_ != nullptr; }
     bool has_composition() const { return sa_engine_has_composition(handle_) != 0; }
+    std::uint32_t mode() const { return sa_engine_mode(handle_); }
 
     SinhalaResult feed(std::uint32_t code_point) { return sa_engine_feed_cp(handle_, code_point); }
     SinhalaResult backspace() { return sa_engine_backspace(handle_); }

@@ -11,3 +11,4 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
 sinhala-phonetic.workspace = true
+sinhala-tables.workspace = true

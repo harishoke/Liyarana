@@ -3,6 +3,30 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## 0.4.9 - 2026-12-01
+
+- Fixed: the extra "Sinhala" keyboards in the language switcher are gone for
+  good. The keyboard the language offers is now Windows' own Sinhala layout
+  (045B:0000045B) and nothing else: the private layout id that older versions
+  defined is removed, the text service registration that older versions added
+  is removed, and the heal pass sweeps both, plus every stray TSF assembly item
+  and bookkeeping entry that could put a second stop in Win+Space. A layout the
+  system already knows cannot grow a duplicate name, which is what made this
+  recur after every update.
+- Fixed: an update no longer closes every window. The installer ships no text
+  service DLL - a DLL that Windows maps into every application that hosted it
+  was the reason an upgrade had to stop them all - and Restart Manager is told
+  to close only this product's own executable. Nothing is restarted afterwards;
+  the hook starts itself.
+- Legacy mode is FM Abhaya, and it works: typing is phonetic, and the output is
+  rendered at FM Abhaya's font positions as you type, so a document that uses
+  the ASCII font shows Sinhala. The mapping is derived from the Pandukabhaya
+  project's MIT-licensed FM Abhaya table, inverted and matched longest-first, so
+  conjuncts (rakaransaya, yansaya) come out whole. ASCII, digits and punctuation
+  are never touched: only the Sinhala block is converted.
+- The tray menu lost its "Dark mode" item, which did not belong in a tray; the
+  theme stays a setting, in Settings > General.
+
 ## 0.4.8 - 2026-12-01
 
 - Fixed: a second "Sinhala" keyboard kept reappearing in the Windows keyboard

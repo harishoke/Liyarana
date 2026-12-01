@@ -63,15 +63,17 @@ jobs:
           if not exist build mkdir build
           cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 /Fo:build\ /Fd:build\ /LD /Fe:build\tip_x64.dll platform\windows\tsf\src\dllmain.cpp platform\windows\tsf\src\text_service.cpp platform\windows\tsf\src\log.cpp platform\windows\tsf\src\tsf.def /link target\x86_64-pc-windows-msvc\release\sinhala_engine.lib uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
 
-      # The installer reads everything from one flat folder: the hook and its icon
-      # side by side, the text service and its script beside them.
+      # The installer reads everything from one flat folder: the hook, its icon
+      # and the script that writes the language list. The text service DLL is
+      # still compiled above, so the TSF sources stay honest, but it is not
+      # shipped: a registered text service is itself an input method, and it
+      # is one of the ways a language ends up with a second keyboard.
       - name: Stage
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item liyanasekara-hook.exe dist\
           Copy-Item assets\brand\liyanasekara.ico dist\
-          Copy-Item build\tip_x64.dll dist\
           Copy-Item platform\windows\tsf\enable-input.ps1 dist\
           Get-ChildItem dist | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }
 

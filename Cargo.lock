@@ -14,6 +14,7 @@ name = "sinhala-engine"
 version = "0.4.8"
 dependencies = [
  "sinhala-phonetic",
+ "sinhala-tables",
 ]
 
 [[package]]

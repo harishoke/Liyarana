@@ -577,6 +577,35 @@ void FlushComposition() {
     QueueStep(g_composition->Flush());
 }
 
+// The engine's conversion is fixed when it is created, and the composition
+// state wraps that engine, so switching modes swaps both. The word in progress
+// is committed first: it was typed in the old mode and belongs on screen in it.
+void SetEngineMode(int mode) {
+    const std::uint32_t wanted =
+        mode == liyanasekara::config::kModeLegacy ? SA_MODE_LEGACY_OUTPUT : SA_MODE_PHONETIC;
+    if (g_engine != nullptr && g_engine->mode() == wanted) {
+        return;
+    }
+    FlushComposition();
+    auto* engine = new (std::nothrow) liyanasekara::Engine(wanted);
+    if (engine == nullptr || !engine->valid()) {
+        Log(L"engine recreation failed mode=%u", wanted);
+        delete engine;
+        return;
+    }
+    auto* composition = new (std::nothrow) liyanasekara::Composition(*engine);
+    if (composition == nullptr) {
+        Log(L"composition recreation failed mode=%u", wanted);
+        delete engine;
+        return;
+    }
+    delete g_composition;
+    delete g_engine;
+    g_engine = engine;
+    g_composition = composition;
+    Log(L"engine mode=%u", wanted);
+}
+
 // `quiet` is used when the change comes from the input language itself: Windows
 // already shows the language indicator, so feedback there would only be noise.
 void SetEnabled(bool enabled, bool quiet = false) {
@@ -1193,6 +1222,7 @@ config::Config CurrentConfig() {
 void ApplyConfig(const config::Config& config) {
     g_config = config;
     config::Save(config);
+    ::SetEngineMode(config.mode);
     Log(L"config applied startup_check=%d double_tap=%d ctrl_alt_l=%d sign_in=%d "
         L"mode=%d theme=%d",
         config.startup_check ? 1 : 0, config.double_tap_shift ? 1 : 0,
@@ -1258,7 +1288,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
     g_verbose = GetEnvironmentVariableW(L"LIYANASEKARA_VERBOSE", nullptr, 0) != 0;
     g_config = liyanasekara::config::Load();
 
-    g_engine = new (std::nothrow) liyanasekara::Engine(SA_MODE_PHONETIC);
+    // The mode the config asks for: the phonetic path composes Unicode, the
+    // legacy path renders FM Abhaya positions for a document in that font.
+    const std::uint32_t engine_mode =
+        g_config.mode == liyanasekara::config::kModeLegacy ? SA_MODE_LEGACY_OUTPUT
+                                                           : SA_MODE_PHONETIC;
+    g_engine = new (std::nothrow) liyanasekara::Engine(engine_mode);
     if (g_engine == nullptr || !g_engine->valid()) {
         Log(L"engine creation failed");
         return 1;
