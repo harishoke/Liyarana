@@ -158,10 +158,9 @@ mod tests {
         let mut engine = Engine::new(Mode::Phonetic);
         assert_eq!(engine.feed_char('a'), Step::Compose("අ".into()));
         assert_eq!(engine.feed_char('m'), Step::Compose("අම්".into()));
-        // Still unvowelled, so the second ම keeps its al-lakuna, and the
-        // non-joiner after it keeps the two letters separate for the caret.
-        assert_eq!(engine.feed_char('m'), Step::Compose("අම්\u{200C}ම්".into()));
-        assert_eq!(engine.feed_char('a'), Step::Compose("අම්\u{200C}ම".into()));
+        // Still unvowelled, so the second ම keeps its al-lakuna.
+        assert_eq!(engine.feed_char('m'), Step::Compose("අම්ම්".into()));
+        assert_eq!(engine.feed_char('a'), Step::Compose("අම්ම".into()));
         assert!(engine.has_composition());
     }
 

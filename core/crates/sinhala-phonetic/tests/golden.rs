@@ -5,10 +5,14 @@ fn single_keys_render() {
     assert_eq!(render("a"), "අ");
     assert_eq!(render("aa"), "ආ");
     assert_eq!(render("aee"), "ඈ");
+    assert_eq!(render("A"), "ඇ");
+    assert_eq!(render("Aa"), "ඈ");
     assert_eq!(render("k"), "ක්");
     assert_eq!(render("ka"), "ක");
     assert_eq!(render("sha"), "ශ");
     assert_eq!(render("sh"), "ශ්");
+    assert_eq!(render("Sha"), "ෂ");
+    assert_eq!(render("Sa"), "ෂ");
     assert_eq!(render("Ru"), "ඎ");
     assert_eq!(render("1"), "1");
 }
@@ -26,8 +30,8 @@ fn ambiguous_letters_correct_once_resolved() {
 
 #[test]
 fn implicit_al_lakuna_between_consonants() {
-    assert_eq!(render("amma"), "අම්\u{200C}ම");
-    assert_eq!(render("kth"), "ක්\u{200C}ත්");
+    assert_eq!(render("amma"), "අම්ම");
+    assert_eq!(render("kth"), "ක්ත්");
     assert_eq!(render("mama"), "මම");
 }
 
@@ -37,6 +41,10 @@ fn vowel_signs_attach_to_consonants() {
     assert_eq!(render("gedhara"), "ගෙදර");
     assert_eq!(render("koo"), "කෝ");
     assert_eq!(render("kee"), "කේ");
+    assert_eq!(render("kAa"), "කෑ");
+    assert_eq!(render("kAA"), "කෑ");
+    assert_eq!(render("kruu"), "කෲ");
+    assert_eq!(render("kou"), "කෞ");
 }
 
 #[test]
@@ -49,13 +57,57 @@ fn conjuncts_use_zero_width_joiner() {
     assert_eq!(render("kra"), "ක්\u{200D}ර");
     assert_eq!(render("kya"), "ක්\u{200D}ය");
     assert_eq!(render("kri"), "ක්\u{200D}රි");
-    // Without a following vowel, `kr` stays two syllables: ක් + ර්.
-    assert_eq!(render("kr"), "ක්\u{200C}ර්");
+    // Without a following vowel the conjunct carries the inherent vowel, so
+    // `kr` already reads as ක්‍ර, not ක් + ර්.
+    assert_eq!(render("kr"), "ක්\u{200D}ර");
 }
 
 #[test]
-fn anusvara_after_vowel() {
+fn dead_r_before_a_consonant_keeps_the_plain_al_lakuna() {
+    // The fixture's paragraphs spell every repaya as ර් + consonant, with no
+    // joiner, and that is what the engine emits: karmaanthaya is කර්මාන්තය.
+    assert_eq!(render("karmaanthaya"), "කර්මාන්තය");
+    assert_eq!(render("dhharmayee"), "ධර්මයේ");
+    // A dead r at the end of a word is the same plain al-lakuna.
+    assert_eq!(render("kir"), "කිර\u{0DCA}");
+}
+
+#[test]
+fn sanyaka_letters_hold_mid_word() {
+    assert_eq!(render("zk"), "ඤ්");
+    assert_eq!(render("zka"), "ඤ");
+    assert_eq!(render("zdh"), "ඳ්");
+    assert_eq!(render("zdha"), "ඳ");
+    assert_eq!(render("zqa"), "ඳ");
+    assert_eq!(render("zda"), "ඬ");
+    // A lone z is a pending prefix: it holds as nothing instead of surfacing
+    // as a literal ASCII z.
+    assert_eq!(render("z"), "");
+    assert_eq!(render("gaz"), "ග");
+    assert_eq!(render("gazga"), "ගඟ");
+}
+
+#[test]
+fn anusvara_and_visarga_after_vowel() {
     assert_eq!(render("kax"), "කං");
+    assert_eq!(render("kazn"), "කං");
+    assert_eq!(render("saznvardhhanaya"), "සංවර්ධනය");
+    assert_eq!(render("kaH"), "කඃ");
+}
+
+#[test]
+fn kanteha_letter_takes_no_al_lakuna() {
+    assert_eq!(render("Xa"), "ඞ");
+    assert_eq!(render("kaX"), "කඞ");
+}
+
+#[test]
+fn word_initial_ai_before_y_splits() {
+    // `aiyoo` is අයියෝ, not ඓයෝ.
+    assert_eq!(render("aiyoo"), "අයියෝ");
+    // ...while a diphthong that is not followed by a glide stays ඓ.
+    assert_eq!(render("ai"), "ඓ");
+    assert_eq!(render("aithihaasika"), "ඓතිහාසික");
 }
 
 #[test]
@@ -65,17 +117,11 @@ fn non_key_characters_pass_through() {
 }
 
 #[test]
-fn dead_consonant_carries_zwnj_before_a_consonant() {
-    // The ZWNJ stops Uniscribe from gluing the dead consonant to the next
-    // one, which is what made "ස්ති" one unbreakable cluster for the caret.
-    assert_eq!(render("kma"), "ක්\u{200C}ම");
-    // Word-final dead consonants keep the plain hal kirīma: no joiner needed.
+fn dead_consonants_carry_no_joiner_before_a_consonant() {
+    assert_eq!(render("kma"), "ක්ම");
+    // Word-final dead consonants keep the plain hal kirīma.
     assert_eq!(render("k"), "ක්");
     assert_eq!(render("am"), "අම්");
-    // Separators and pass-through characters are not consonants, so the
-    // hal kirīma stays bare before them.
-    assert!(!render("k k").contains('\u{200C}'));
-    assert!(!render("k1").contains('\u{200C}'));
 }
 
 #[test]
@@ -83,12 +129,12 @@ fn buffer_retracts_whole_keys() {
     let mut p = sinhala_phonetic::Phonetic::new();
     assert_eq!(p.push('a'), "අ");
     assert_eq!(p.push('m'), "අම්");
-    assert_eq!(p.push('m'), "අම්\u{200C}ම්");
-    assert_eq!(p.push('a'), "අම්\u{200C}ම");
+    assert_eq!(p.push('m'), "අම්ම්");
+    assert_eq!(p.push('a'), "අම්ම");
     // Each backspace drops one typed key, so the rendered text can lose more
     // than one code point at a time.
     assert!(p.backspace());
-    assert_eq!(p.render(), "අම්\u{200C}ම්");
+    assert_eq!(p.render(), "අම්ම්");
     assert!(p.backspace());
     assert_eq!(p.render(), "අම්");
     assert!(p.backspace());

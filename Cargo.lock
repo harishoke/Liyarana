@@ -17,6 +17,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sinhala-fixture"
+version = "0.4.7"
+dependencies = [
+ "sinhala-phonetic",
+]
+
+[[package]]
 name = "sinhala-phonetic"
 version = "0.4.7"
 dependencies = [

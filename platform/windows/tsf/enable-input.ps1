@@ -3,8 +3,8 @@
 # Two things have to be true before Windows offers "LiyanaSekara" under Sinhala:
 #
 #   The text service must be registered machine-wide (HKLM), which needs an
-#   elevation prompt. This script asks for it instead of insisting that the whole
-#   script run elevated.
+#   elevation prompt. This script asks for it instead of insisting that the
+#   whole script run elevated.
 #
 #   The Sinhala language entry in the user's profile must list the service's
 #   profile id. The language list is written through its own PowerShell API
@@ -14,6 +14,15 @@
 #   second, nameless "Sinhala keyboard" stop in Win+Space that no registry edit
 #   removes. One pass through the API rewrites all of those stores consistently
 #   and leaves exactly one keyboard under Sinhala, the service itself.
+#
+# The plain Sinhala layout is deliberately NEVER put in the list, not even for a
+# moment. The earlier revision added it in one pass and removed it in the next,
+# betting that ctfmon would rebuild every derived store in between; when ctfmon
+# was down (an update kills it) the removal did not fully propagate, and the
+# plain layout resurfaced under Settings > Sinhala > Keyboards - which is the
+# "extra Sinhala keyboard" that kept coming back after every update. Writing the
+# final list directly is enough: the write only matters when the list content
+# actually changes, which is exactly when the rebuild is needed.
 #
 # The keyboard underneath the language stays the US layout, substituted through
 # HKCU\Keyboard Layout\Substitutes (0000045b = 00000409). The input path runs in
@@ -48,6 +57,7 @@ $plainLayout = $langId + ':' + $layoutId
 
 $profileRoot = 'HKCU:\Control Panel\International\User Profile'
 $layoutRoot = 'HKCU:\Keyboard Layout'
+$ctfRoot = 'HKCU:\Software\Microsoft\CTF'
 
 function Write-Backup {
     $dir = Join-Path $env:LOCALAPPDATA 'LiyanaSekara'
@@ -71,6 +81,19 @@ function Register-Tip([string] $dll) {
     $regsvr = Join-Path $env:SystemRoot 'System32\regsvr32.exe'
     $process = Start-Process -FilePath $regsvr -ArgumentList '/s', "`"$dll`"" -Verb RunAs -Wait -PassThru
     if ($process.ExitCode -ne 0) { throw "regsvr32 failed with $($process.ExitCode)" }
+}
+
+# The language list as it is persisted, read straight from the profile store.
+# The PowerShell API is not used here on purpose: in the first moments of a
+# sign-in it can report the input methods as still empty while the store
+# already holds them, and that transient lie used to send this script's heal
+# path running at every boot - the very race that kept resurrecting the plain
+# layout. The registry does not have a settling period.
+function Get-LanguageTips {
+    $si = Join-Path $profileRoot $langTag
+    if (-not (Test-Path $si)) { return @() }
+    $key = Get-Item $si
+    return @($key.Property | Where-Object { $_ -like '*:*' })
 }
 
 # Rewrites the language list so the Sinhala language carries exactly the given
@@ -100,43 +123,54 @@ function Set-LayoutEntry {
     Set-ItemProperty -Path $substitutesPath -Name $layoutId -Value '00000409'
 }
 
-function Test-Result([string] $backup) {
-    $list = Get-WinUserLanguageList
-    $entry = $list | Where-Object { $_.LanguageTag -eq $langTag }
-    if ($null -eq $entry) {
-        Write-Warning 'the Sinhala language fell out of the language list'
-        return $false
-    }
-    $tips = @($entry.InputMethodTips)
-    if ($tips.Count -ne 1 -or $tips[0] -ne $tipId) {
-        Write-Warning 'the language list did not keep exactly one LiyanaSekara entry'
-        return $false
-    }
-    $substitutes = Get-ItemProperty -Path (Join-Path $layoutRoot 'Substitutes') -Name $layoutId -ErrorAction SilentlyContinue
-    if ($null -eq $substitutes) {
-        Write-Warning 'the layout substitute entry is missing'
-        return $false
-    }
-    return $true
+# TSF's per-user keyboard bookkeeping for the Sinhala language. An assembly
+# item that points at the raw Sinhala layout (0x045B045B, not the substituted
+# 0x0409045B) is the plain keyboard riding along; our item carries the CLSID
+# and KeyboardLayout 0. These strays are what the Settings page can keep
+# showing after a re-registration race, and they sit in HKCU, where no
+# elevation is needed to remove them.
+function Get-StrayAssemblyItems {
+    $order = Join-Path $ctfRoot ("SortOrder\AssemblyItem\0x" + $langId)
+    if (-not (Test-Path $order)) { return @() }
+    return @(Get-ChildItem $order -Recurse -ErrorAction SilentlyContinue |
+        Where-Object {
+            ($_.PSChildName -match '^\d{8}$') -and
+            ($_.GetValue('KeyboardLayout') -eq 0x045B045B)
+        })
 }
 
-# Normalize is the hook's startup call: the list is checked, and only when
-# something else has crept in under Sinhala - a re-registration race, an
-# install that ran while ctfmon was down - is the fix path run. A clean list
-# costs one PowerShell process and touches nothing.
-if ($Normalize) {
-    $list = Get-WinUserLanguageList
-    $entry = $list | Where-Object { $_.LanguageTag -eq $langTag }
-    $tips = @($entry.InputMethodTips)
+function Repair-TsfStores {
+    foreach ($stray in (Get-StrayAssemblyItems)) {
+        Remove-Item -Path $stray.PSPath -Recurse -Force
+        Write-Output "removed stray Sinhala keyboard bookkeeping: $($stray.PSPath)"
+    }
+}
+
+# The whole picture this script wants, in the stores that outlive it.
+function Test-LanguageList {
+    $tips = @(Get-LanguageTips)
+    if ($tips.Count -ne 1 -or $tips[0] -ne $tipId) { return $false }
     $substitutes = Get-ItemProperty -Path (Join-Path $layoutRoot 'Substitutes') -Name $layoutId -ErrorAction SilentlyContinue
-    if ($null -ne $entry -and $tips.Count -eq 1 -and $tips[0] -eq $tipId -and $null -ne $substitutes) {
+    if ($null -eq $substitutes) { return $false }
+    return (@(Get-StrayAssemblyItems).Count -eq 0)
+}
+
+# Normalize is the hook's startup call: everything is checked, and only when
+# something really has crept in - a re-registration race, an install that ran
+# while ctfmon was down, the Windows fallback that adds the plain layout when
+# the text service looks missing - is the fix path run. A clean machine costs
+# one PowerShell process and touches nothing.
+if ($Normalize) {
+    if (Test-LanguageList) {
         exit 0
     }
 }
 
 if ($Remove) {
     # The installer unregisters the DLL itself; what is left here is the user's
-    # language list, which must not keep offering a keyboard that no longer exists.
+    # language list, which must not keep offering a keyboard that no longer
+    # exists. The plain layout here is wanted: it is what the language falls
+    # back to once LiyanaSekara is gone.
     $backup = Write-Backup
     Set-LanguageTips @($plainLayout)
     Write-Output 'the language list no longer offers LiyanaSekara'
@@ -152,15 +186,27 @@ $backup = Write-Backup
 Write-Output "backup $backup"
 
 Set-LayoutEntry
-# Two passes. Writing the same list the language already carries is optimized
-# away, and stale TSF state survives it - a re-registration can leave the plain
-# Sinhala layout enabled again. One pass with the plain layout present forces
-# Windows to rebuild every derived store around it; the second pass removes it,
-# and the rebuild leaves exactly one keyboard behind.
-Set-LanguageTips @($tipId, $plainLayout)
+# One pass, straight to the final list. The write is only a real change when
+# something is in fact wrong, and a real change is what makes Windows rebuild
+# the derived stores. The plain layout never enters the list, so no rebuild
+# can ever bring it back.
 Set-LanguageTips @($tipId)
+# The list write regenerates the preload bookkeeping around it, and on some
+# builds that takes the substitute entry with it; write it again so the
+# thread layout keeps answering 0x045B with US keys.
+Set-LayoutEntry
+Repair-TsfStores
 
-if (Test-Result $backup) {
+# The list write settles asynchronously: the profile store can read back
+# empty in the moments right after Set-WinUserLanguageList, which is not a
+# failure - it is the update still landing. Give it a few seconds before
+# judging; a genuinely failed heal does not recover on its own.
+$settled = $false
+for ($wait = 0; $wait -lt 20; $wait++) {
+    if (Test-LanguageList) { $settled = $true; break }
+    Start-Sleep -Milliseconds 500
+}
+if ($settled) {
     Write-Output 'language list now offers:'
     $final = Get-WinUserLanguageList
     $final | Where-Object { $_.LanguageTag -eq $langTag } |

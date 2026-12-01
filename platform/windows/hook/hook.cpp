@@ -63,6 +63,9 @@ constexpr UINT kMenuSinhala = 1;
 constexpr UINT kMenuEnglish = 2;
 constexpr UINT kMenuExit = 3;
 constexpr UINT kMenuSettings = 4;
+constexpr UINT kMenuModePhonetic = 5;
+constexpr UINT kMenuModeLegacy = 6;
+constexpr UINT kMenuDark = 7;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -451,6 +454,74 @@ void QueueRender(size_t deletes, const std::wstring& text) {
     PostRender();
 }
 
+// Popup menus follow the dark theme only when the process tells uxtheme it
+// prefers it, before the menu is created. Ordinal 135 is SetPreferredAppMode
+// on 1903+ - 1 allows the system's dark mode, 2 forces it against a light
+// system - and AllowDarkModeForApp on 1809, where any nonzero value means
+// allow.
+void SetMenusDark(int mode) {
+    HMODULE uxtheme = LoadLibraryW(L"uxtheme.dll");
+    if (uxtheme == nullptr) {
+        return;
+    }
+    using Fn = void(WINAPI*)(int);
+    const Fn prefer = reinterpret_cast<Fn>(GetProcAddress(uxtheme, MAKEINTRESOURCEA(135)));
+    if (prefer != nullptr) {
+        prefer(mode);
+    }
+}
+
+bool Down(int vk);
+
+// The Sinhala typewriter layout, loaded once: the legacy mode asks it what
+// every physical key means instead of carrying its own copy of the table.
+HKL g_legacy_layout = nullptr;
+
+HKL LegacyLayout() {
+    if (g_legacy_layout == nullptr) {
+        g_legacy_layout = LoadKeyboardLayoutW(L"0000045B", 0);
+    }
+    return g_legacy_layout;
+}
+
+// One keystroke in the legacy mode: the cluster the Sinhala layout gives for
+// this key, injected as Unicode. There is no composition to re-render - each
+// key is its own cluster, and backspace belongs to the application. The
+// joiner sequences the layout produces are real keys on it, and Render
+// already prefers those keys over Unicode packets while the foreground is on
+// the Sinhala layout, so the same mitigation covers this path. Anything the
+// layout does not turn into Sinhala stays with the application.
+bool LegacyKey(DWORD vk, bool shift) {
+    const HKL sinhala = LegacyLayout();
+    if (sinhala == nullptr) {
+        return false;
+    }
+    BYTE state[256] = {};
+    if (shift) {
+        state[VK_SHIFT] = 0x80;
+    }
+    if (Down(VK_CAPITAL)) {
+        state[VK_CAPITAL] = 1;
+    }
+    wchar_t typed[8] = {};
+    const UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, sinhala);
+    const int count = ToUnicodeEx(vk, scan, state, typed, 8, 0, sinhala);
+    if (count <= 0) {
+        return false;
+    }
+    bool sinhala_unit = false;
+    for (int i = 0; i < count; ++i) {
+        if (typed[i] >= 0x0D80 && typed[i] <= 0x0DFF) {
+            sinhala_unit = true;
+        }
+    }
+    if (!sinhala_unit) {
+        return false;
+    }
+    QueueRender(0, std::wstring(typed, typed + count));
+    return true;
+}
+
 // Queues a composition step for rendering. Compose replaces what is on screen,
 // Commit replaces it and closes the word, app_key is never queued at all.
 void QueueStep(const liyanasekara::EditStep& step) {
@@ -727,6 +798,17 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         return CallNextHookEx(g_hook, code, wparam, lparam);
     }
 
+    // The legacy mode has no composition to keep: every key is translated on
+    // its own, and what the Sinhala layout does not claim keeps going to the
+    // application untouched.
+    if (g_config.mode == liyanasekara::config::kModeLegacy) {
+        FlushComposition();
+        if (LegacyKey(vk, Down(VK_SHIFT) != Down(VK_CAPITAL))) {
+            return 1;
+        }
+        return CallNextHookEx(g_hook, code, wparam, lparam);
+    }
+
     const bool shift = Down(VK_SHIFT) != Down(VK_CAPITAL);
     const wchar_t ch = CharForKey(vk, shift);
     if (ch == 0) {
@@ -880,6 +962,11 @@ void OnUpdateDownloaded(WPARAM wparam, LPARAM lparam) {
 }
 
 void ShowTrayMenu() {
+    // The menu itself joins the theme; the preference has to be set before it
+    // is created. A forced dark overrides a light system, so it forces.
+    if (liyanasekara::config::DarkWanted(g_config)) {
+        SetMenusDark(g_config.theme == liyanasekara::config::kThemeDark ? 2 : 1);
+    }
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
         return;
@@ -890,6 +977,23 @@ void ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING | (g_enabled ? MF_CHECKED : 0), kMenuSinhala,
                 L"Sinhala\tCtrl+Alt+L");
     AppendMenuW(menu, MF_STRING | (g_enabled ? 0 : MF_CHECKED), kMenuEnglish, L"English");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu,
+                MF_STRING | (g_config.mode == liyanasekara::config::kModeLegacy
+                                 ? 0
+                                 : MF_CHECKED),
+                kMenuModePhonetic, L"Phonetic (Singlish)");
+    AppendMenuW(menu,
+                MF_STRING | (g_config.mode == liyanasekara::config::kModeLegacy
+                                 ? MF_CHECKED
+                                 : 0),
+                kMenuModeLegacy, L"Legacy (typewriter)");
+    AppendMenuW(menu,
+                MF_STRING | (g_config.theme == liyanasekara::config::kThemeDark
+                                 ? MF_CHECKED
+                                 : 0),
+                kMenuDark, L"Dark mode");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuSettings, L"Settings...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -910,6 +1014,26 @@ void ShowTrayMenu() {
         case kMenuEnglish:
             SetEnabled(false);
             break;
+        case kMenuModePhonetic:
+        case kMenuModeLegacy: {
+            liyanasekara::config::Config config = g_config;
+            config.mode = command == kMenuModeLegacy ? liyanasekara::config::kModeLegacy
+                                                     : liyanasekara::config::kModePhonetic;
+            liyanasekara::host::ApplyConfig(config);
+            ShowBalloon(L"LiyanaSekara",
+                        config.mode == liyanasekara::config::kModeLegacy
+                            ? L"Legacy: the classic Sinhala typewriter layout"
+                            : L"Phonetic: type Singlish");
+            break;
+        }
+        case kMenuDark: {
+            liyanasekara::config::Config config = g_config;
+            config.theme = config.theme == liyanasekara::config::kThemeDark
+                               ? liyanasekara::config::kThemeSystem
+                               : liyanasekara::config::kThemeDark;
+            liyanasekara::host::ApplyConfig(config);
+            break;
+        }
         case kMenuSettings:
             liyanasekara::settings::Show();
             break;
@@ -1083,9 +1207,10 @@ config::Config CurrentConfig() {
 void ApplyConfig(const config::Config& config) {
     g_config = config;
     config::Save(config);
-    Log(L"config applied startup_check=%d double_tap=%d ctrl_alt_l=%d sign_in=%d",
+    Log(L"config applied startup_check=%d double_tap=%d ctrl_alt_l=%d sign_in=%d "
+        L"mode=%d theme=%d",
         config.startup_check ? 1 : 0, config.double_tap_shift ? 1 : 0,
-        config.ctrl_alt_l ? 1 : 0, config.run_at_signin ? 1 : 0);
+        config.ctrl_alt_l ? 1 : 0, config.run_at_signin ? 1 : 0, config.mode, config.theme);
 }
 
 bool UpdateAvailable() {

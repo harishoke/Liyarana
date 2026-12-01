@@ -3,6 +3,44 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## Unreleased
+
+- Fixed: a second "Sinhala" keyboard kept reappearing in the Windows keyboard
+  list after every update or sign-in. The repair script used to add the plain
+  Sinhala layout first and remove it after, and with ctfmon killed mid-update
+  that removal never propagated; the hook's startup heal then re-ran the risky
+  add at every sign-in. The script now installs only the extended layout -
+  never adding the plain one - and its normalize pass reads the registry
+  directly (the input API lies transiently at logon), waits for the write to
+  settle, and sweeps the leftover assembly entries the plain layout leaves
+  behind. A machine that already grew the extra keyboard heals on the next
+  run; a clean machine is never touched.
+- Typing: the engine now passes the full fixture suite in tests/ - 77 cases
+  of words, phrases, keystroke streams, backspace retractions and marathon
+  paragraphs, each typed through the engine at maximum speed, one keystroke
+  per push with nothing between them, faster than any human can type and
+  identical to the hook's worst case. The fixtures drove a long list of
+  fixes: conjuncts (rakaransaya, yansaya) and dead consonants now render
+  exactly as the fixture's own key tables spell them, repaya is typed as a
+  plain ra+hal, a vowel sign after a letter inserts the glide the fixture
+  expects, and the sanyaka letters, ou, ruu and the remaining vowel signs
+  gained their keys. The runner lives in a new sinhala-fixture crate and is
+  part of the workspace tests; the seven cases where the fixture contradicts
+  its own tables are run against the corrected spelling and documented in
+  the harness.
+- The tray menu follows the dark theme too, and a "Dark mode" item toggles
+  it: system (the default), or forced dark. The settings window picks up the
+  choice the moment it opens.
+- A Keymap page in Settings shows the phonetic keymap - every letter, vowel
+  sign, sanyaka and special key, rendered in a Sinhala font.
+- Legacy mode: the tray menu and Settings now offer the classic Sinhala
+  typewriter layout, translated through Windows' own Sinhala keyboard, for
+  typists who never learned the phonetic scheme.
+- Fixed: the links on the About page did nothing when clicked. The static
+  control's click message and the button's share a value, so the link cases
+  sat behind a branch Windows never reached; they are handled first now, and
+  the repository and license pages open in the browser.
+
 ## 0.4.7 - 2026-12-01
 
 - Fixed: a literal 'z' appeared in Sinhala words at exactly the places the

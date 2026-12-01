@@ -106,6 +106,13 @@ class Optimized {
         if (!Open()) {
             return true;
         }
+        // A held prefix key (a lone z, c or B) leaves the composition open
+        // with nothing shown yet: there is nothing in the document to be
+        // out of step with, and the first step that shows text re-anchors
+        // start_ at the caret.
+        if (Shown().empty()) {
+            return true;
+        }
         if (caret_ != start_ + Shown().size()) {
             return false;
         }
@@ -185,7 +192,10 @@ class Reference {
     }
 
     void Backspace() {
-        if (shown_.empty()) {
+        // The key belongs to the application only when the engine holds no
+        // composition: a pending prefix (a lone z, c or B) is retracted
+        // silently even though nothing of it is shown yet.
+        if (shown_.empty() && engine_.has_composition() == 0) {
             if (caret_ > 0) {
                 doc_.erase(caret_ - 1, 1);
                 --caret_;
@@ -196,7 +206,9 @@ class Reference {
     }
 
     void Movement(size_t new_caret) {
-        if (!shown_.empty()) {
+        // Flush whenever a composition is open, including a held prefix that
+        // shows nothing yet: the word must not survive a caret key.
+        if (engine_.has_composition() != 0 || !shown_.empty()) {
             Apply(engine_.flush());
         }
         SetCaret(new_caret);

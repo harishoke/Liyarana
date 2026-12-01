@@ -27,6 +27,12 @@ const fn e(key: &'static str, out: &'static str) -> KeyEntry {
 
 /// Consonants in their unvowelled form. A consonant with no following vowel sign
 /// takes al-lakuna, so `k` alone is ක් and `ka` is ක.
+///
+/// The sanyaka letters (ඤ ඟ ඦ ඬ ඳ) are keyed on the letter pair that builds
+/// them (`zk`, `zg`, ...), not on the pair plus `a`: the fixture's keystroke
+/// streams show `zd` holding `ඬ්` on screen before the vowel arrives, which
+/// the three-character form could not do. `X` is the odd one out: it never
+/// takes al-lakuna, matching the fixture's `kaX` -> `කඞ`.
 pub const CONSONANTS: &[KeyEntry] = &[
     e("k", "ක"),
     e("kh", "ඛ"),
@@ -37,8 +43,8 @@ pub const CONSONANTS: &[KeyEntry] = &[
     e("chh", "ඡ"),
     e("j", "ජ"),
     e("jh", "ඣ"),
-    e("zka", "ඤ"),
-    e("zha", "ඥ"),
+    e("zk", "ඤ"),
+    e("zh", "ඥ"),
     e("t", "ට"),
     e("T", "ඨ"),
     e("d", "ඩ"),
@@ -65,32 +71,41 @@ pub const CONSONANTS: &[KeyEntry] = &[
     e("L", "ළ"),
     e("f", "ෆ"),
     e("sh", "ශ"),
+    e("Sh", "ෂ"),
     e("S", "ෂ"),
-    e("zga", "ඟ"),
-    e("zja", "ඦ"),
-    e("zda", "ඬ"),
-    e("zdha", "ඳ"),
-    e("Ba", "ඹ"),
+    e("zg", "ඟ"),
+    e("zj", "ඦ"),
+    e("zd", "ඬ"),
+    e("zdh", "ඳ"),
+    e("zq", "ඳ"),
+    e("B", "ඹ"),
 ];
 
 /// Vowel signs that attach to the preceding consonant. The empty output for `a`
-/// is the inherent vowel and produces no visible sign.
+/// is the inherent vowel and produces no visible sign. `A`, `Aa`/`AA` are the
+/// shifted forms of `ae`/`aee`; `ou` is an alternate for `au`; `ruu` is the
+/// long gätapilla.
 pub const VOWEL_SIGNS: &[KeyEntry] = &[
     e("a", ""),
     e("aa", "ා"),
     e("ae", "ැ"),
     e("aee", "ෑ"),
+    e("A", "ැ"),
+    e("Aa", "ෑ"),
+    e("AA", "ෑ"),
     e("i", "ි"),
     e("ii", "ී"),
     e("u", "ු"),
     e("uu", "ූ"),
     e("ru", "ෘ"),
+    e("ruu", "ෲ"),
     e("e", "ෙ"),
     e("ee", "ේ"),
     e("ai", "ෛ"),
     e("o", "ො"),
     e("oo", "ෝ"),
     e("au", "ෞ"),
+    e("ou", "ෞ"),
 ];
 
 /// Vowels that stand on their own, at the start of a syllable.
@@ -99,6 +114,9 @@ pub const INDEPENDENT_VOWELS: &[KeyEntry] = &[
     e("aa", "ආ"),
     e("ae", "ඇ"),
     e("aee", "ඈ"),
+    e("A", "ඇ"),
+    e("Aa", "ඈ"),
+    e("AA", "ඈ"),
     e("i", "ඉ"),
     e("ii", "ඊ"),
     e("u", "උ"),
@@ -111,13 +129,13 @@ pub const INDEPENDENT_VOWELS: &[KeyEntry] = &[
     e("o", "ඔ"),
     e("oo", "ඕ"),
     e("au", "ඖ"),
+    e("ou", "ඖ"),
 ];
 
-/// Anusvara, typed after a vowel as in `kax` for කං.
-///
-/// Only the lowercase key exists: `X` is the consonant ඞ, so a two character
-/// mark would be ambiguous against it.
-pub const MARKS: &[KeyEntry] = &[e("x", "ං")];
+/// Signs that close a syllable, typed after its vowel: `kax` and `kazn` are
+/// both කං, `kaH` is කඃ. The uppercase keys stay clear: `X` is the consonant
+/// ඞ and no key begins with `Z`.
+pub const MARKS: &[KeyEntry] = &[e("x", "ං"), e("zn", "ං"), e("H", "ඃ")];
 
 fn key_chars(entry: &KeyEntry) -> impl Iterator<Item = char> + '_ {
     entry.key.chars()
@@ -147,6 +165,26 @@ pub fn longest_match<'a>(table: &'a [KeyEntry], src: &[char]) -> Option<(&'a Key
 /// Whether any key in `table` matches at the start of `src`.
 pub fn starts_with_key(table: &[KeyEntry], src: &[char]) -> bool {
     longest_match(table, src).is_some()
+}
+
+/// How many characters at the front of `src` can still grow into a key of
+/// `table`: a proper prefix of some entry, counted character by character.
+/// Zero when the first character begins no key. The count stops at the first
+/// character no key continues with, so a separator ends the hold: `c` before
+/// a space holds nothing, `c` at the end of the buffer waits for its `h`.
+pub fn pending_prefix_len(table: &[KeyEntry], src: &[char]) -> usize {
+    let mut longest = 0;
+    for n in 1..=src.len() {
+        let extends = table.iter().any(|entry| {
+            let key: Vec<char> = entry.key.chars().collect();
+            key.len() > n && key[..n] == src[..n]
+        });
+        if !extends {
+            break;
+        }
+        longest = n;
+    }
+    longest
 }
 
 #[cfg(test)]

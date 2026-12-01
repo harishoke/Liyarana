@@ -33,6 +33,14 @@ Config Load() {
     config.startup_check = ReadDword(key, L"StartupCheck", 1) != 0;
     config.double_tap_shift = ReadDword(key, L"DoubleTapShift", 1) != 0;
     config.ctrl_alt_l = ReadDword(key, L"CtrlAltL", 1) != 0;
+    config.mode = static_cast<int>(ReadDword(key, L"Mode", 0));
+    if (config.mode != config::kModePhonetic && config.mode != config::kModeLegacy) {
+        config.mode = config::kModePhonetic;
+    }
+    config.theme = static_cast<int>(ReadDword(key, L"Theme", 0));
+    if (config.theme < config::kThemeSystem || config.theme > config::kThemeDark) {
+        config.theme = config::kThemeSystem;
+    }
     RegCloseKey(key);
     config.run_at_signin = RunAtSignInEnabled();
     return config;
@@ -47,14 +55,42 @@ void Save(const Config& config) {
     const DWORD startup = config.startup_check ? 1 : 0;
     const DWORD shift = config.double_tap_shift ? 1 : 0;
     const DWORD hotkey = config.ctrl_alt_l ? 1 : 0;
+    const DWORD mode = static_cast<DWORD>(config.mode);
+    const DWORD theme = static_cast<DWORD>(config.theme);
     RegSetValueExW(key, L"StartupCheck", 0, REG_DWORD,
                    reinterpret_cast<const BYTE*>(&startup), sizeof(startup));
     RegSetValueExW(key, L"DoubleTapShift", 0, REG_DWORD,
                    reinterpret_cast<const BYTE*>(&shift), sizeof(shift));
     RegSetValueExW(key, L"CtrlAltL", 0, REG_DWORD,
                    reinterpret_cast<const BYTE*>(&hotkey), sizeof(hotkey));
+    RegSetValueExW(key, L"Mode", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&mode), sizeof(mode));
+    RegSetValueExW(key, L"Theme", 0, REG_DWORD,
+                   reinterpret_cast<const BYTE*>(&theme), sizeof(theme));
     RegCloseKey(key);
     SetRunAtSignIn(config.run_at_signin);
+}
+
+bool DarkWanted(const Config& config) {
+    if (config.theme == kThemeDark) {
+        return true;
+    }
+    if (config.theme == kThemeLight) {
+        return false;
+    }
+    // The system's own preference, the one every modern app follows.
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER,
+                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                      0, KEY_READ, &key) != ERROR_SUCCESS) {
+        return false;
+    }
+    DWORD value = 1;
+    DWORD size = sizeof(value);
+    const LSTATUS result = RegQueryValueExW(key, L"AppsUseLightTheme", nullptr, nullptr,
+                                           reinterpret_cast<LPBYTE>(&value), &size);
+    RegCloseKey(key);
+    return result == ERROR_SUCCESS && value == 0;
 }
 
 bool RunAtSignInEnabled() {

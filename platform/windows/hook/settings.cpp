@@ -43,15 +43,25 @@ constexpr int kIdArch = 11;
 constexpr int kIdLicenseSummary = 12;
 constexpr int kIdLicenseTitle = 13;
 constexpr int kIdLicenseEdit = 14;
+constexpr int kIdModePhonetic = 15;
+constexpr int kIdModeLegacy = 16;
+constexpr int kIdTheme = 17;
+constexpr int kIdKeymapEdit = 18;
 constexpr int kIdLinkBase = 100;  // + index
 constexpr int kIdNavBase = 200;   // + pane index
 
-// The four pages behind the navigation column.
+// The owner-drawn check rows, by id: g_checked[id - kIdStartupCheck] holds the
+// state of each, and everything between the two constants below is one.
+constexpr int kIdCheckRowLast = kIdTheme;
+constexpr int kCheckedRows = kIdCheckRowLast - kIdStartupCheck + 1;
+
+// The five pages behind the navigation column.
 constexpr int kPaneGeneral = 0;
-constexpr int kPaneUpdates = 1;
-constexpr int kPaneAbout = 2;
-constexpr int kPaneLicense = 3;
-constexpr int kPaneCount = 4;
+constexpr int kPaneKeymap = 1;
+constexpr int kPaneUpdates = 2;
+constexpr int kPaneAbout = 3;
+constexpr int kPaneLicense = 4;
+constexpr int kPaneCount = 5;
 int g_active_pane = kPaneGeneral;
 
 struct Link {
@@ -176,6 +186,55 @@ constexpr wchar_t kLicenseText[] =
     L"terms.\r\n\r\n"
     L"Use means anything you do with the software requiring one of your licenses.\r\n";
 
+// The phonetic keymap, as the Keymap page shows it. The engine's own tables
+// are the source of truth; this is the same scheme written out for a human,
+// and the fixture suite in the Rust workspace keeps the mappings honest.
+constexpr wchar_t kKeymapText[] =
+    L"Type Singlish; the word in progress shows as Sinhala and settles when a\r\n"
+    L"space or any punctuation ends it. Backspace takes back one typed key.\r\n"
+    L"\r\n"
+    L"Vowels - at the start of a word\r\n"
+    L"  a = \u0D85    aa = \u0D86    A or ae = \u0D87    Aa, AA or aee = \u0D88\r\n"
+    L"  i = \u0D89    ii = \u0D8A     u = \u0D8B      uu = \u0D8C\r\n"
+    L"  R = \u0D8D    Ru = \u0D8E\r\n"
+    L"  e = \u0D91    ee = \u0D92     ai = \u0D93\r\n"
+    L"  o = \u0D94    oo = \u0D95     au or ou = \u0D96\r\n"
+    L"\r\n"
+    L"Vowel signs - after a consonant (examples with k)\r\n"
+    L"  ka = \u0D9A      kaa = \u0D9A\u0DCF\r\n"
+    L"  kA or kae = \u0D9A\u0DD0     kAa or kAA = \u0D9A\u0DD1\r\n"
+    L"  ki = \u0D9A\u0DD2     kii = \u0D9A\u0DD3     ku = \u0D9A\u0DD4     kuu = \u0D9A\u0DD5\r\n"
+    L"  kru = \u0D9A\u0DD8    kruu = \u0D9A\u0DF2\r\n"
+    L"  ke = \u0D9A\u0DD9     kee = \u0D9A\u0DDA     kai = \u0D9A\u0DDB\r\n"
+    L"  ko = \u0D9A\u0DDC     koo = \u0D9A\u0DDD     kau or kou = \u0D9A\u0DDE\r\n"
+    L"\r\n"
+    L"Consonants - a bare key is the dead form, e.g. k = \u0D9A\u0DCA\r\n"
+    L"  k = \u0D9A      kh = \u0D9B     g = \u0D9C      gh = \u0D9D     X = \u0D9E\r\n"
+    L"  ch = \u0DA0     chh = \u0DA1    j = \u0DA2      jh = \u0DA3\r\n"
+    L"  t = \u0DA7      T = \u0DA8      d = \u0DA9      D = \u0DAA     N = \u0DAB\r\n"
+    L"  th = \u0DAD     thh = \u0DAE    dh = \u0DAF     dhh = \u0DB0    q = \u0DAF\r\n"
+    L"  n = \u0DB1      p = \u0DB4      ph = \u0DB5     b = \u0DB6      bh = \u0DB7\r\n"
+    L"  m = \u0DB8      y = \u0DBA      r = \u0DBB      l = \u0DBD     L = \u0DC5\r\n"
+    L"  v, w = \u0DC0   s = \u0DC3      h = \u0DC4      f = \u0DA6\r\n"
+    L"  sh = \u0DC1     Sh, S = \u0DC2   B = \u0DB9\r\n"
+    L"\r\n"
+    L"Sanyaka (bandi akuru) - add the vowel after\r\n"
+    L"  zk = \u0DA4      zg = \u0D9F      zj = \u0DA6      zd = \u0DAC\r\n"
+    L"  zdh, zq = \u0DB3\r\n"
+    L"  zka = \u0DA4      zga = \u0D9F      zdha = \u0DB3\r\n"
+    L"\r\n"
+    L"Conjuncts - r or y after a dead consonant\r\n"
+    L"  kr = \u0D9A\u0DCA\u200D\u0DBB (rakaransaya)    kri = \u0D9A\u0DCA\u200D\u0DBB\u0DD2\r\n"
+    L"  ky = \u0D9A\u0DCA\u200D\u0DBA (yansaya)\r\n"
+    L"\r\n"
+    L"Marks - after a vowel\r\n"
+    L"  x, zn = \u0D82 (anusvara)    kax, kazn = \u0D9A\u0D82\r\n"
+    L"  H = \u0D83 (visarga)         kaH = \u0D9A\u0D83\r\n"
+    L"\r\n"
+    L"Examples\r\n"
+    L"  ayubowan = \u0D85\u0DBA\u0DD4\u0DB6\u0DDC\u0DC0\u0DB1\u0DCA\r\n"
+    L"  shrii = \u0DC1\u0DCA\u200D\u0DBB\u0DD3    gazga = \u0D9C\u0D9F    aithihaasika = \u0D93\u0DAD\u0DD2\u0DC4\u0DCF\u0DC3\u0DD2\u0D9A";
+
 int Scale(int logical) {
     return static_cast<int>(logical * g_scale + 0.5);
 }
@@ -222,22 +281,6 @@ COLORREF Ink() {
 }
 COLORREF Grey() {
     return g_palette->grey;
-}
-
-// Windows' own preference, the one every modern app follows.
-bool SystemWantsDark() {
-    HKEY key = nullptr;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER,
-                      L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                      0, KEY_READ, &key) != ERROR_SUCCESS) {
-        return false;
-    }
-    DWORD value = 1;
-    DWORD size = sizeof(value);
-    const LSTATUS result = RegQueryValueExW(key, L"AppsUseLightTheme", nullptr, nullptr,
-                                           reinterpret_cast<LPBYTE>(&value), &size);
-    RegCloseKey(key);
-    return result == ERROR_SUCCESS && value == 0;
 }
 
 // The title bar joins the scheme; the attribute id moved from 19 to 20 between
@@ -319,15 +362,24 @@ const wchar_t* ModernFace(const wchar_t* wanted, const wchar_t* fallback) {
     return available == L"yes" ? wanted : fallback;
 }
 
+HFONT FontFace(int points, int weight, const wchar_t* face);
+
 HFONT Font(int points, int weight) {
+    return FontFace(points, weight, nullptr);
+}
+
+HFONT FontFace(int points, int weight, const wchar_t* face) {
     // Points, not pixels: CreateFontW's height is in pixels, and a point is
     // 96/72 of a pixel at 100%. Getting this wrong is why the window read
     // small no matter what size was asked for.
     const int pixels = static_cast<int>(points * 4.0 / 3.0 * g_scale + 0.5);
+    // The keymap needs real Sinhala glyphs; the face that carries them ships
+    // with Windows, and every other page uses the modern UI face.
+    const wchar_t* wanted =
+        face != nullptr ? face : ModernFace(L"Segoe UI Variable Text", L"Segoe UI");
     return CreateFontW(-pixels, 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                       DEFAULT_PITCH | FF_DONTCARE,
-                       ModernFace(L"Segoe UI Variable Text", L"Segoe UI"));
+                       DEFAULT_PITCH | FF_DONTCARE, wanted);
 }
 
 void Place(HWND control, int x, int y, int width, int height) {
@@ -366,9 +418,23 @@ bool g_hover_cancel = false;
 bool g_hover_check = false;
 
 // BS_OWNERDRAW replaces BS_AUTOCHECKBOX in the style word, so the button stops
-// being a checkbox and keeps no check state of its own. The ids are 4..7 and
-// this array is that state.
-bool g_checked[4] = {};
+// being a checkbox and keeps no check state of its own. The ids are
+// kIdStartupCheck..kIdCheckRowLast and this array is that state.
+bool g_checked[kCheckedRows] = {};
+
+// One check row flips. The typing-mode pair is a radio: ticking either clears
+// the other, so exactly one mode is ever selected.
+void FlipCheckRow(int id) {
+    if (id == kIdModePhonetic || id == kIdModeLegacy) {
+        g_checked[kIdModePhonetic - kIdStartupCheck] = id == kIdModePhonetic;
+        g_checked[kIdModeLegacy - kIdStartupCheck] = id == kIdModeLegacy;
+        return;
+    }
+    const int index = id - kIdStartupCheck;
+    if (index >= 0 && index < kCheckedRows) {
+        g_checked[index] = !g_checked[index];
+    }
+}
 
 bool* HoverFor(int id) {
     switch (id) {
@@ -388,8 +454,7 @@ bool IsAccent(int id) {
 }
 
 bool IsCheckbox(int id) {
-    return id == kIdStartupCheck || id == kIdDoubleTap || id == kIdCtrlAltL ||
-           id == kIdRunAtSignIn;
+    return id >= kIdStartupCheck && id <= kIdCheckRowLast;
 }
 
 LRESULT CALLBACK ButtonProc(HWND button, UINT message, WPARAM wparam, LPARAM lparam,
@@ -438,10 +503,7 @@ LRESULT CALLBACK CheckboxProc(HWND box, UINT message, WPARAM wparam, LPARAM lpar
                                UINT_PTR id, DWORD_PTR) {
     if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) {
         SetFocus(box);
-        const int index = static_cast<int>(id) - kIdStartupCheck;
-        if (index >= 0 && index < 4) {
-            g_checked[index] = !g_checked[index];
-        }
+        FlipCheckRow(static_cast<int>(id));
         InvalidateRect(box, nullptr, FALSE);
         UpdateWindow(box);
         return 0;
@@ -466,8 +528,7 @@ void PaintCheckbox(const DRAWITEMSTRUCT* item) {
         return;
     }
     const int id = item->CtlID;
-    const bool checked = id >= kIdStartupCheck && id <= kIdRunAtSignIn &&
-                         g_checked[id - kIdStartupCheck];
+    const bool checked = IsCheckbox(id) && g_checked[id - kIdStartupCheck];
     const bool pressed = (item->itemState & ODS_SELECTED) != 0;
 
     HDC screen = item->hDC;
@@ -713,6 +774,10 @@ config::Config Collect() {
     config.startup_check = g_checked[kIdStartupCheck - kIdStartupCheck];
     config.double_tap_shift = g_checked[kIdDoubleTap - kIdStartupCheck];
     config.ctrl_alt_l = g_checked[kIdCtrlAltL - kIdStartupCheck];
+    config.mode =
+        g_checked[kIdModeLegacy - kIdStartupCheck] ? config::kModeLegacy : config::kModePhonetic;
+    config.theme =
+        g_checked[kIdTheme - kIdStartupCheck] ? config::kThemeDark : config::kThemeSystem;
     return config;
 }
 
@@ -752,17 +817,26 @@ void SwitchPane(int pane) {
 LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
         case WM_COMMAND:
-            if (HIWORD(wparam) == BN_CLICKED) {
+            if (HIWORD(wparam) == BN_CLICKED || HIWORD(wparam) == STN_CLICKED) {
                 const int id = LOWORD(wparam);
+                // STN_CLICKED is 0, the same value as BN_CLICKED, so a static
+                // link arrives here too - this branch is the only click path.
+                if (id >= kIdLinkBase && id < kIdLinkBase + 3) {
+                    const int index = id - kIdLinkBase;
+                    ShellExecuteW(window, L"open", kLinks[index].url, nullptr, nullptr,
+                                  SW_SHOWNORMAL);
+                    return 0;
+                }
                 if (id >= kIdNavBase && id < kIdNavBase + kPaneCount) {
                     SwitchPane(id - kIdNavBase);
                     return 0;
                 }
-                if (id >= kIdStartupCheck && id <= kIdRunAtSignIn) {
-                    // The owner-drawn check row owns its own state.
-                    g_checked[id - kIdStartupCheck] = !g_checked[id - kIdStartupCheck];
-                    InvalidateRect(reinterpret_cast<HWND>(lparam), nullptr, FALSE);
-                    UpdateWindow(reinterpret_cast<HWND>(lparam));
+                if (id >= kIdStartupCheck && id <= kIdCheckRowLast) {
+                    // The owner-drawn check row owns its own state. The two
+                    // typing-mode rows are a radio pair: ticking one unticks
+                    // the other.
+                    FlipCheckRow(id);
+                    InvalidateRect(window, nullptr, FALSE);
                     return 0;
                 }
                 switch (id) {
@@ -783,13 +857,6 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM l
                         return 0;
                     default:
                         break;
-                }
-            } else if (HIWORD(wparam) == STN_CLICKED) {
-                const int id = LOWORD(wparam);
-                if (id >= kIdLinkBase && id < kIdLinkBase + 3) {
-                    const int index = id - kIdLinkBase;
-                    ShellExecuteW(window, L"open", kLinks[index].url, nullptr, nullptr,
-                                  SW_SHOWNORMAL);
                 }
             }
             break;
@@ -834,7 +901,7 @@ LRESULT CALLBACK SettingsProc(HWND window, UINT message, WPARAM wparam, LPARAM l
             EnsureBrushes();
             // An edit must erase with its background as it scrolls; transparent
             // mode there smears every line it draws. Statics are fine with it.
-            if (id == kIdLicenseEdit) {
+            if (id == kIdLicenseEdit || id == kIdKeymapEdit) {
                 SetBkColor(dc, g_palette->edit_bg);
                 SetTextColor(dc, g_palette->ink);
                 return reinterpret_cast<LRESULT>(g_edit_brush);
@@ -896,7 +963,8 @@ HWND StyledButton(HWND parent, const wchar_t* text, int id, bool accent) {
 }
 
 void BuildWindow(HWND window) {
-    const bool dark = SystemWantsDark();
+    const config::Config config = host::CurrentConfig();
+    const bool dark = config::DarkWanted(config);
     g_palette = dark ? &kDark : &kLight;
     if (dark) {
         PreferDarkTheming();
@@ -925,8 +993,8 @@ void BuildWindow(HWND window) {
                             Font(12, FW_SEMIBOLD));
     Place(label, 20, 96, 150, 22);
 
-    constexpr const wchar_t* kNavNames[kPaneCount] = {L"General", L"Updates", L"About",
-                                                      L"License"};
+    constexpr const wchar_t* kNavNames[kPaneCount] = {L"General", L"Keymap", L"Updates",
+                                                      L"About", L"License"};
     for (int i = 0; i < kPaneCount; ++i) {
         HWND nav = StyledButton(window, kNavNames[i], kIdNavBase + i, false);
         Place(nav, 12, 146 + i * 46, 146, 38);
@@ -958,6 +1026,46 @@ void BuildWindow(HWND window) {
         Place(box, kContentX, 124 + i * 36, kContentW, 30);
         general.push_back(box);
     }
+
+    label = AddControl(window, L"STATIC", L"Typing", SS_LEFT, 0, Font(12, FW_SEMIBOLD));
+    Place(label, kContentX, 272, kContentW, 26);
+    general.push_back(label);
+    constexpr Row kModeRows[] = {
+        {L"Phonetic: type Singlish (ayubowan becomes \u0D85\u0DBA\u0DD4\u0DB6\u0DDC\u0DC0\u0DB1\u0DCA)",
+         kIdModePhonetic},
+        {L"Legacy: type the classic Sinhala typewriter layout", kIdModeLegacy},
+        {L"Dark mode (overrides the system theme)", kIdTheme},
+    };
+    for (int i = 0; i < 3; ++i) {
+        HWND box = AddControl(window, L"BUTTON", kModeRows[i].text,
+                              BS_AUTOCHECKBOX | BS_OWNERDRAW, kModeRows[i].id, body);
+        SetWindowSubclass(box, CheckboxProc, static_cast<UINT_PTR>(kModeRows[i].id), 0);
+        Place(box, kContentX, 300 + i * 34, kContentW, 30);
+        general.push_back(box);
+    }
+
+    // ------------------------------------------------------------- Keymap
+    std::vector<HWND>& keymap = g_panes[kPaneKeymap];
+    label = AddControl(window, L"STATIC", L"Keymap", SS_LEFT, 0, title);
+    Place(label, kContentX, 60, kContentW, 40);
+    keymap.push_back(label);
+    label = AddControl(window, L"STATIC",
+                       L"Type Singlish; every key below shows what it becomes.",
+                       SS_LEFT, 0, body);
+    Place(label, kContentX, 104, kContentW, 24);
+    keymap.push_back(label);
+    HWND map = CreateWindowExW(
+        0, L"EDIT", kKeymapText,
+        WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_READONLY | WS_VSCROLL | ES_AUTOVSCROLL,
+        0, 0, 0, 0, window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kIdKeymapEdit)),
+        nullptr, nullptr);
+    SendMessageW(map, WM_SETFONT,
+                 reinterpret_cast<WPARAM>(FontFace(12, FW_NORMAL, L"Nirmala UI")), TRUE);
+    if (dark) {
+        ThemeControl(map, L"DarkMode_CFD");
+    }
+    Place(map, kContentX, 136, kContentW, 268);
+    keymap.push_back(map);
 
     // ------------------------------------------------------------- Updates
     std::vector<HWND>& updates = g_panes[kPaneUpdates];
@@ -1029,11 +1137,13 @@ void BuildWindow(HWND window) {
     button = StyledButton(window, L"Cancel", kIdCancel, false);
     Place(button, kLogicalWidth - 136, 418, 110, 38);
 
-    const config::Config config = host::CurrentConfig();
     g_checked[kIdRunAtSignIn - kIdStartupCheck] = config.run_at_signin;
     g_checked[kIdStartupCheck - kIdStartupCheck] = config.startup_check;
     g_checked[kIdDoubleTap - kIdStartupCheck] = config.double_tap_shift;
     g_checked[kIdCtrlAltL - kIdStartupCheck] = config.ctrl_alt_l;
+    g_checked[kIdModePhonetic - kIdStartupCheck] = config.mode != config::kModeLegacy;
+    g_checked[kIdModeLegacy - kIdStartupCheck] = config.mode == config::kModeLegacy;
+    g_checked[kIdTheme - kIdStartupCheck] = config.theme == config::kThemeDark;
 
     SwitchPane(kPaneGeneral);
 

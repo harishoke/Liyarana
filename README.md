@@ -52,6 +52,11 @@ single entry, and that entry is LiyanaSekara itself, with the app's icon. For a 
 in the other script without leaving the language, `Ctrl+Alt+L` or a double tap of `Shift` toggles
 until the next Win+Space; the tray icon does the same.
 
+Typists who learned the classic typewriter layout rather than the phonetic scheme can switch the
+engine to **Legacy mode** from the tray menu or Settings; it translates each key through Windows'
+own Sinhala layout. The tray menu also has a **Dark mode** item (follow the system, or force dark),
+and Settings has a **Keymap** page showing the full phonetic keymap in a Sinhala font.
+
 `liyanasekara-hook.exe` starts automatically because of
 `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\LiyanaSekara.lnk`; delete that shortcut to stop it
 starting with Windows.
@@ -67,6 +72,7 @@ Per-keystroke logging is off by default (`LIYANASEKARA_VERBOSE=1` enables it, `h
 cargo test                                   # engine and table tests
 cargo run -p sinhala-cli -- ayubowan         # render a phrase
 cargo run -p sinhala-cli -- --trace ayubowan # show each keystroke step
+cargo run -p sinhala-fixture                 # the tests/ fixture suite, typed at full speed
 ```
 
 ## Building the Windows layer

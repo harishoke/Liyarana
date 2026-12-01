@@ -5,6 +5,7 @@ members = [
     "core/crates/sinhala-phonetic",
     "core/crates/sinhala-engine",
     "core/crates/sinhala-cli",
+    "core/crates/sinhala-fixture",
 ]
 
 [workspace.package]
@@ -17,6 +18,7 @@ license = "MIT OR Apache-2.0"
 sinhala-tables = { path = "core/crates/sinhala-tables" }
 sinhala-phonetic = { path = "core/crates/sinhala-phonetic" }
 sinhala-engine = { path = "core/crates/sinhala-engine" }
+sinhala-fixture = { path = "core/crates/sinhala-fixture" }
 
 [profile.release]
 panic = "abort"

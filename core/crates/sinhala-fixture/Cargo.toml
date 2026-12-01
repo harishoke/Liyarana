@@ -1,0 +1,19 @@
+[package]
+name = "sinhala-fixture"
+description = "Runs the phonetic fixtures in tests/ against the engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "sinhala_fixture"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sinhala-fixture"
+path = "src/main.rs"
+
+[dependencies]
+sinhala-phonetic.workspace = true
