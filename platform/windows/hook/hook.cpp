@@ -65,7 +65,6 @@ constexpr UINT kMenuExit = 3;
 constexpr UINT kMenuSettings = 4;
 constexpr UINT kMenuModePhonetic = 5;
 constexpr UINT kMenuModeLegacy = 6;
-constexpr UINT kMenuDark = 7;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -988,12 +987,7 @@ void ShowTrayMenu() {
                 MF_STRING | (g_config.mode == liyanasekara::config::kModeLegacy
                                  ? MF_CHECKED
                                  : 0),
-                kMenuModeLegacy, L"Legacy (typewriter)");
-    AppendMenuW(menu,
-                MF_STRING | (g_config.theme == liyanasekara::config::kThemeDark
-                                 ? MF_CHECKED
-                                 : 0),
-                kMenuDark, L"Dark mode");
+                kMenuModeLegacy, L"Legacy (FM Abhaya)");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuSettings, L"Settings...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -1024,14 +1018,6 @@ void ShowTrayMenu() {
                         config.mode == liyanasekara::config::kModeLegacy
                             ? L"Legacy: the classic Sinhala typewriter layout"
                             : L"Phonetic: type Singlish");
-            break;
-        }
-        case kMenuDark: {
-            liyanasekara::config::Config config = g_config;
-            config.theme = config.theme == liyanasekara::config::kThemeDark
-                               ? liyanasekara::config::kThemeSystem
-                               : liyanasekara::config::kThemeDark;
-            liyanasekara::host::ApplyConfig(config);
             break;
         }
         case kMenuSettings:

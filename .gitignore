@@ -9,6 +9,7 @@ core/crates/*/target
 # Local MSVC/SDK toolchain (fetched from NuGet, not committed)
 .toolchain/
 platform/windows/*/build/
+platform/windows/*/test/build/
 
 # Installer build outputs (staged files and the compiled setup)
 /dist

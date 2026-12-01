@@ -2,16 +2,25 @@
 ; .github/workflows/release.yml on a tag.
 ;
 ; Everything it installs is staged in dist\ by that workflow: the hook host, the
-; text service that gives the keyboard its name and icon, the brand icon itself,
-; and the script that writes the language-list entry.
+; brand icon, and the script that writes the language-list entry.
+;
+; The keyboard identity is a named layout, KLID b000045b, not a TSF text service.
+; The installer writes the layout's HKLM entry and enable-input.ps1 puts that one
+; layout in the user's language list, so the switcher shows exactly one Sinhala
+; keyboard. An earlier version registered a text service instead, and a text
+; service is itself an input method: the language could carry the service AND a
+; layout, which is the extra "Sinhala" keyboard in the switcher. A service DLL is
+; also mapped into every application that hosted it, so replacing it asked the
+; user to close everything running. Nothing of that remains: the DLL is not
+; shipped, and an install unregisters and deletes the copy an older version left.
 ;
 ; The installer runs elevated because two things sit outside the user's profile:
-; the install folder and the text service registration, which lives in HKLM. The
-; language list is per-user, so it is left to enable-input.ps1, which runs as the
-; installing user and keeps its own backup.
+; the install folder and the layout's HKLM entry. The language list is per-user,
+; so it is left to enable-input.ps1, which runs as the installing user and keeps
+; its own backup.
 ;
-; One icon file next to both executables is deliberate: the hook reads it for the
-; tray, and the text service points its profile icon at it from its own folder.
+; One icon file next to the executable is deliberate: the hook reads it for the
+; tray.
 ;
 ; The tray host updates the app in place by downloading this installer and
 ; running it with /SILENT, so both modes are kept in mind below: the wizard the
@@ -70,12 +79,15 @@ ArchitecturesAllowed={#Arch}
 ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0
 SetupLogging=yes
-; Restart Manager does the closing on an interactive install: the user sees
-; the standard "applications are using files" page and confirms. A silent run
-; (an in-app update) has nobody to ask, so PrepareToInstall stops the same
-; processes quietly there instead.
+; Restart Manager never has more than our own executable to close: the files
+; being replaced are the hook, the icon and a script. An earlier version shipped
+; a text service DLL, which Windows maps into every application that used it -
+; that is what made an update ask to close everything the user had open. The
+; filter names only our own executables, and nothing is restarted afterwards:
+; the hook is started by its own [Run] entry.
 CloseApplications=yes
-RestartApplications=yes
+CloseApplicationsFilter={#MyAppExeName},unins000.exe
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -95,10 +107,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#DistDir}\liyanasekara-hook.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\liyanasekara.ico"; DestDir: "{app}"; Flags: ignoreversion
-; restartreplace: a text service DLL gets mapped into every app that hosted it,
-; and one of them may refuse to close during an update. Better a reboot-time
-; swap than a failed upgrade.
-Source: "{#DistDir}\tip_x64.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 Source: "{#DistDir}\enable-input.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -111,23 +119,18 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup; IconFilename: "{app}\liyanasekara.ico"
 
 [Run]
-; The service has to be registered before the language list can name it, so this
-; order matters. {sys} is System32 because the install is 64-bit.
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\tip_x64.dll"""; StatusMsg: "Registering the LiyanaSekara keyboard..."; Flags: runhidden waituntilterminated
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"" -NoRegister -TipDll ""{app}\tip_x64.dll"""; StatusMsg: "Adding LiyanaSekara to the language list..."; Flags: runhidden waituntilterminated
+; The layout entry is written in PrepareToInstall, so the language list can name
+; it here. {sys} is System32 because the install is 64-bit.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"""; StatusMsg: "Adding LiyanaSekara to the language list..."; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; A silent run is an update the tray host downloaded and launched: the old
 ; process was stopped below, so the new one starts again here, as the user.
-; ctfmon is deliberately not restarted: it regenerates itself when Windows
-; next needs the input stack, and launching it from here asks for elevation
-; (error 740), which turned an update into a failed install.
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser skipifnotsilent
 
 [UninstallRun]
-; Drop the language entry first: after the DLL is gone the entry would name a
+; Drop the language entry first: after the layout is gone the entry would name a
 ; keyboard that no longer exists.
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"" -Remove -NoRegister"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLanguageEntry"
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s /u ""{app}\tip_x64.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "UnregisterKeyboard"
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\enable-input.ps1"" -Remove"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLanguageEntry"
 
 [Code]
 { The hook is a single running process; it holds its executable open, so an
@@ -141,36 +144,56 @@ begin
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
-{ The text service DLL is mapped into ctfmon and every TSF-aware application
-  that hosted it, which is what made an upgrade collide with the previous
-  version. ctfmon is the one that reliably holds the file on this machine, and
-  it is started again in [Run] once the new DLL is in place. Only an upgrade
-  needs this - a first install has no old DLL for anyone to hold. }
-procedure StopTsfHost();
+{ The keyboard identity is Windows' own Sinhala layout, which the per-user script
+  puts in the language list. Nothing machine-wide is written for it, and nothing
+  private is left behind: an earlier version defined a layout of its own named
+  "LiyanaSekara", and an id the system does not already know is one of the
+  ways a language ends up offering a second keyboard. The entry goes with the
+  registration that made it. }
+procedure RemoveRetiredLayoutEntry();
+begin
+  RegDeleteKeyIncludingSubkeys(HKEY_LOCAL_MACHINE,
+    'SYSTEM\CurrentControlSet\Control\Keyboard Layouts\b000045b');
+end;
+
+{ An earlier version shipped a TSF text service. Its CLSID was itself an input
+  method - the extra keyboard in the switcher - and its DLL is mapped into
+  ctfmon and every application that hosted it, which is why an update used to
+  stop the world. The registration goes first; the file is then deleted at the
+  next reboot, because a file that is still mapped cannot be removed and
+  closing the applications that map it is exactly what must not happen. }
+procedure RemoveOldTextService();
 var
   ResultCode: Integer;
+  Dll: String;
 begin
-  if FileExists(ExpandConstant('{app}\tip_x64.dll')) then
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM ctfmon.exe /F', '',
-         SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Dll := ExpandConstant('{app}\tip_x64.dll');
+  if not FileExists(Dll) then
+    exit;
+  Exec(ExpandConstant('{sys}\regsvr32.exe'), '/s /u "' + Dll + '"', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  DeleteFile(Dll, True);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   { An interactive install leaves everything running, so Restart Manager gets
-    to ask the user which applications to close - silently killing programs
-    a user did not agree to close is not the Windows way. A silent run is an
-    in-app update: nobody is there to answer, so the hook and the DLL host
-    are stopped here and restarted by [Run]. }
+    to ask the user about the one process it needs - the hook itself, per the
+    filter in [Setup]. A silent run is an in-app update: nobody is there to
+    answer, so the hook is stopped here and restarted by [Run]. }
   if WizardSilent() then begin
     StopHook();
-    StopTsfHost();
   end;
+  RemoveOldTextService();
+  RemoveRetiredLayoutEntry();
   Result := '';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  if CurUninstallStep = usUninstall then
+  if CurUninstallStep = usUninstall then begin
     StopHook();
+    RemoveOldTextService();
+    RemoveRetiredLayoutEntry();
+  end;
 end;

@@ -1,0 +1,233 @@
+// End-to-end typing test: a real EDIT control in a window of our own, driven
+// through the real input path. The keystrokes go in with SendInput at full
+// speed - no delays between keys, faster than any human - the running hook
+// converts them, and the composition rewrites land in the control exactly
+// the way they would in Notepad. The expected text comes from the engine
+// directly, so the test proves the whole chain: layout -> hook -> injection
+// -> editor, on the machine the user types on.
+//
+// The Sinhala layout is activated for this thread so the hook turns itself
+// on the way it does for any Sinhala window; the previous layout is put back
+// before the test ends.
+
+#include <windows.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cwctype>
+#include <string>
+#include <vector>
+
+#include "engine_ffi.h"
+
+namespace {
+
+// Phrases a user would actually type, one per line: plain words, conjuncts,
+// a sanyaka, and punctuation riding along. Everything stays lowercase so
+// the keystrokes are plain key presses.
+const wchar_t* kPhrases[] = {
+    L"ayubowan ",
+    L"kohomada ",
+    L"istuti ",
+    L"mage namaga ",
+    L"nivasaka ",
+    L"saaxskruthika ",
+    L"ka; ",
+    L"yanne kohomada, ",
+};
+
+struct KeyPress {
+    WORD vk;
+    bool shift;
+};
+
+std::wstring EngineText(const wchar_t* phrase) {
+    liyanasekara::Engine engine(SA_MODE_PHONETIC);
+    std::wstring doc;
+    for (const wchar_t* p = phrase; *p != 0; ++p) {
+        if (*p >= L'a' && *p <= L'z' || *p >= L'A' && *p <= L'Z') {
+            engine.feed(*p);
+        } else {
+            const SinhalaResult flushed = engine.flush();
+            doc.append(reinterpret_cast<const wchar_t*>(flushed.utf16), flushed.len);
+            doc.push_back(*p);
+        }
+    }
+    const SinhalaResult flushed = engine.flush();
+    doc.append(reinterpret_cast<const wchar_t*>(flushed.utf16), flushed.len);
+    return doc;
+}
+
+std::wstring ToWString(const char* text) {
+    const int len = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
+    std::wstring out(len - 1, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text, -1, out.data(), len);
+    return out;
+}
+
+void PumpUntilQuiet() {
+    const ULONGLONG start = GetTickCount64();
+    ULONGLONG last = start;
+    MSG msg = {};
+    while (GetTickCount64() - last < 800 && GetTickCount64() - start < 10000) {
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) {
+                return;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            last = GetTickCount64();
+        }
+        Sleep(50);
+    }
+}
+
+int g_failures = 0;
+
+// Takes the foreground for real: attaching to the foreground thread's input
+// queue is what makes SetForegroundWindow stick, even from a background
+// process. The ALT nudge alone is not enough on a busy desktop.
+bool TakeForeground(HWND window) {
+    for (int attempt = 0; attempt < 20 && GetForegroundWindow() != window; ++attempt) {
+        const HWND foreground = GetForegroundWindow();
+        const DWORD foreground_thread =
+            foreground != nullptr ? GetWindowThreadProcessId(foreground, nullptr) : 0;
+        const DWORD this_thread = GetCurrentThreadId();
+        if (foreground_thread != 0 && foreground_thread != this_thread) {
+            AttachThreadInput(foreground_thread, this_thread, TRUE);
+        }
+        BringWindowToTop(window);
+        SetForegroundWindow(window);
+        if (foreground_thread != 0 && foreground_thread != this_thread) {
+            AttachThreadInput(foreground_thread, this_thread, FALSE);
+        }
+        Sleep(50);
+    }
+    return GetForegroundWindow() == window;
+}
+
+void Report(const wchar_t* phrase, const std::wstring& expected, const std::wstring& got) {
+    const bool ok = expected == got;
+    std::printf("[%s] \"", ok ? "ok" : "FAIL");
+    for (const wchar_t* p = phrase; *p != 0; ++p) {
+        std::putwchar(*p);
+    }
+    std::printf("\"\n");
+    if (ok) {
+        return;
+    }
+    ++g_failures;
+    std::printf("  expected %zu units:", expected.size());
+    for (wchar_t ch : expected) {
+        std::printf(" U+%04X", static_cast<unsigned>(ch));
+    }
+    std::printf("\n  got      %zu units:", got.size());
+    for (wchar_t ch : got) {
+        std::printf(" U+%04X", static_cast<unsigned>(ch));
+    }
+    std::printf("\n  expected text: ");
+    for (wchar_t ch : expected) {
+        std::putwchar(ch);
+    }
+    std::printf("\n  got text:      ");
+    for (wchar_t ch : got) {
+        std::putwchar(ch);
+    }
+    std::printf("\n");
+}
+
+}  // namespace
+
+int main() {
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    const wchar_t kClass[] = L"LiyanaE2E";
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = kClass;
+    RegisterClassW(&wc);
+
+    HWND window = CreateWindowExW(0, kClass, L"LiyanaSekara typing test", WS_OVERLAPPEDWINDOW,
+                                  CW_USEDEFAULT, CW_USEDEFAULT, 640, 480, nullptr, nullptr,
+                                  wc.hInstance, nullptr);
+    HWND edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_MULTILINE,
+                                0, 0, 640, 480, window, nullptr, wc.hInstance, nullptr);
+    ShowWindow(window, SW_SHOW);
+
+    // Take the foreground the way an editor does when the user clicks it;
+    // the hook converts only for a Sinhala foreground.
+    if (!TakeForeground(window)) {
+        std::printf("cannot take the foreground; the test needs a real focused window\n");
+        return 1;
+    }
+    SetFocus(edit);
+
+    // The Sinhala keyboard, the one LiyanaSekara registers; the hook sees
+    // the foreground language turn Sinhala and turns itself on.
+    HKL sinhala = LoadKeyboardLayoutW(L"b000045b", KLF_SUBSTITUTE_OK);
+    if (sinhala == nullptr) {
+        std::printf("cannot load the Sinhala layout\n");
+        return 1;
+    }
+    const HKL previous = ActivateKeyboardLayout(sinhala, 0);
+    std::printf("active layout: 0x%p (langid 0x%04X)\n", sinhala,
+                static_cast<unsigned>(LOWORD(sinhala)));
+    if (LOWORD(sinhala) != 0x045B) {
+        std::printf("the loaded layout does not answer Sinhala\n");
+        ActivateKeyboardLayout(previous, 0);
+        return 1;
+    }
+
+    int phrases = 0;
+    for (const wchar_t* phrase : kPhrases) {
+        // Something in the environment can pull the foreground away between
+        // phrases; the hook only converts for a Sinhala foreground window, so
+        // it is taken again before every phrase.
+        if (!TakeForeground(window)) {
+            std::printf("[skip] %ls: the foreground was taken away\n", phrase);
+            ++g_failures;
+            continue;
+        }
+        SetFocus(edit);
+        SendMessageW(edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(L""));
+        PumpUntilQuiet();
+
+        // Every keystroke in one burst, the way a real keyboard reports
+        // them: plain key down, key up, nothing between. The layout or the
+        // hook decides what they mean.
+        std::vector<INPUT> events;
+        events.reserve(wcslen(phrase) * 2 + 2);
+        for (const wchar_t* p = phrase; *p != 0; ++p) {
+            // Virtual-key codes are uppercase for letters; a lowercase one
+            // is a numpad code or no key at all, and the system drops the packet.
+            const WORD vk = static_cast<WORD>(towupper(*p));
+            const WORD scan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
+            INPUT down = {};
+            down.type = INPUT_KEYBOARD;
+            down.ki.wVk = vk;
+            down.ki.wScan = scan;
+            events.push_back(down);
+            INPUT up = {};
+            up.type = INPUT_KEYBOARD;
+            up.ki.wVk = vk;
+            up.ki.wScan = scan;
+            up.ki.dwFlags = KEYEVENTF_KEYUP;
+            events.push_back(up);
+        }
+        SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
+        PumpUntilQuiet();
+
+        const int length = GetWindowTextLengthW(edit);
+        std::wstring got(length, L'\0');
+        GetWindowTextW(edit, got.data(), length + 1);
+
+        Report(phrase, EngineText(phrase), got);
+        ++phrases;
+    }
+
+    ActivateKeyboardLayout(previous, 0);
+    DestroyWindow(window);
+
+    std::printf("%d phrase(s), %d failure(s)\n", phrases, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}
