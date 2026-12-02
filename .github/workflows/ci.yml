@@ -16,8 +16,11 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # The settings window is a Windows program: its UI stack needs system
+      # libraries Linux does not carry, so it is excluded here and checked in
+      # the hook job below, on the system it actually runs on.
+      - run: cargo clippy --workspace --exclude liyanasekara-settings --all-targets -- -D warnings
+      - run: cargo test --workspace --exclude liyanasekara-settings
 
   shim:
     needs: engine
@@ -77,6 +80,8 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - name: Build engine
         run: cargo build --release -p sinhala-engine --target x86_64-pc-windows-msvc
+      - name: Check the settings window
+        run: cargo clippy -p liyanasekara-settings --all-targets -- -D warnings
       - name: Build hook host
         # /Fe has to come before /link: after it the switch belongs to the linker,
         # which ignores it and writes hook.exe, leaving the artifact upload empty.
@@ -85,7 +90,7 @@ jobs:
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64
-          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp platform\windows\hook\updater.cpp platform\windows\hook\settings.cpp platform\windows\hook\config.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib gdi32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib winhttp.lib comctl32.lib advapi32.lib synchronization.lib /SUBSYSTEM:WINDOWS
+          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp platform\windows\hook\updater.cpp platform\windows\hook\config.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib gdi32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib winhttp.lib comctl32.lib advapi32.lib synchronization.lib /SUBSYSTEM:WINDOWS
       - name: Run the typing stress test
         # The hook's composition bookkeeping against a reference model: reported
         # regressions become scenario names, and the fuzz keeps the optimized

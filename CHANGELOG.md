@@ -3,6 +3,22 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## 0.5.1 - 2026-12-02
+
+- Fixed: the last "extra Sinhala keyboard" in the Win+Space switcher. The
+  per-user substitute entry that turned the Sinhala layout into US keys is gone
+  - it was the substitute itself that made the switcher list one keyboard twice,
+  as "Sinhala, US keyboard" and as "Sinhala, Sinhala keyboard". The hook never
+  needed it: it does not read what the layout maps a key to, it decides every
+  character itself and injects it as a Unicode event. The repair script now
+  sweeps every substitute this product ever wrote, and treats a leftover one as
+  something to heal. What is left under Sinhala is exactly one keyboard:
+  Windows' own, unsubstituted.
+- Note: with the plain Sinhala layout underneath, switching Liyarana off with
+  Ctrl+Alt+L while the Sinhala language is selected now leaves the genuine
+  Sinhala keyboard - the keys type Sinhala letters, the way that keyboard does
+  on any Windows machine. Win+Space to English is the way back to English.
+
 ## 0.5.0 - 2026-12-02
 
 - The settings window is new, and it is a separate program: Slint draws it and

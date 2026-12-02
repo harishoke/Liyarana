@@ -10,14 +10,7 @@
 # its own bookkeeping looked inconsistent. That is the extra "Sinhala" keyboard
 # that kept coming back.
 #
-# Two per-user pieces make the stock layout serve a hook:
-#
-#   HKCU\Keyboard Layout\Substitutes\0000045b = 00000409
-#
-# so the loaded layout answers language 0x045B while every physical key still
-# means what it means in English. The hook decides the character itself, so it
-# needs exactly that: a language id it can recognise, and keys that never leave
-# ASCII for the characters it does not claim.
+# One per-user piece makes the stock layout serve a hook:
 #
 #   si -> 045B:0000045b
 #
@@ -28,7 +21,13 @@
 # Win+Space which no registry edit removes. One pass through the API rewrites
 # every derived store consistently.
 #
-# Nothing else is ever added, not even for a moment. The private layout id
+# No substitute entry is written, and the ones older versions wrote are swept.
+# A substituted layout is how the switcher comes to list the SAME keyboard
+# twice - once through the substitute ("Sinhala, US keyboard") and once as
+# itself ("Sinhala, Sinhala keyboard") - and the hook never needed it: it does
+# not read what the layout maps a key to, it decides the character itself and
+# injects it as a Unicode event.
+## Nothing else is ever added, not even for a moment. The private layout id
 # (b000045b) and the text service from older versions are swept: neither is part
 # of the product any more, and both are input methods in their own right.
 #
@@ -102,18 +101,15 @@ function Set-LanguageTips([string[]] $tips) {
     Set-WinUserLanguageList $list -Force
 }
 
-# The stock layout, substituted to the US one. Windows then answers 0x045B for
-# the language while every physical key still means what it means in English,
-# which is what the hook expects: it decides the character itself. The retired
-# private layout's substitute goes with it, so an upgraded machine stops
-# preloading a layout that no longer exists.
-function Set-LayoutEntry {
+# Every substitute this product ever wrote goes: the stock layout's (which made
+# the switcher list the keyboard twice) and the retired private layout's (whose
+# layout id no longer exists). Nothing replaces them.
+function Remove-StaleSubstitutes {
     $substitutesPath = Join-Path $layoutRoot 'Substitutes'
-    if (-not (Test-Path $substitutesPath)) { New-Item -Path $substitutesPath | Out-Null }
-    Set-ItemProperty -Path $substitutesPath -Name $layoutId -Value '00000409'
+    if (-not (Test-Path $substitutesPath)) { return }
+    Remove-ItemProperty -Path $substitutesPath -Name $layoutId -ErrorAction SilentlyContinue
     Remove-ItemProperty -Path $substitutesPath -Name $retiredLayout -ErrorAction SilentlyContinue
 }
-
 # TSF's per-user keyboard bookkeeping for the Sinhala language. An assembly item
 # that points at the raw Sinhala layout (0x045B045B) - or at anything that is not
 # the substituted stock layout - is a second keyboard riding along. These strays
@@ -173,8 +169,9 @@ function Remove-RetiredLayout {
 function Test-LanguageList {
     $tips = @(Get-LanguageTips)
     if ($tips.Count -ne 1 -or $tips[0] -ne $keyboardTip) { return $false }
-    $substitutes = Get-ItemProperty -Path (Join-Path $layoutRoot 'Substitutes') -Name $layoutId -ErrorAction SilentlyContinue
-    if ($null -eq $substitutes) { return $false }
+    $substitutesPath = Join-Path $layoutRoot 'Substitutes'
+    $substitutes = Get-Item $substitutesPath -ErrorAction SilentlyContinue
+    if ($null -ne $substitutes -and $substitutes.Property -contains $layoutId) { return $false }
     return ((@(Get-StrayAssemblyItems).Count -eq 0) -and (@(Get-StrayAssemblies).Count -eq 0))
 }
 
@@ -203,16 +200,16 @@ if ($Remove) {
 $backup = Write-Backup
 Write-Output "backup $backup"
 
-Set-LayoutEntry
+Remove-StaleSubstitutes
 # One pass, straight to the final list. The write is only a real change when
 # something is in fact wrong, and a real change is what makes Windows rebuild the
 # derived stores. Nothing but the stock layout ever enters the list, so no
 # rebuild can bring a second keyboard back.
 Set-LanguageTips @($keyboardTip)
-# The list write regenerates the preload bookkeeping around it, and on some
-# builds that takes the substitute entry with it; write it again so the thread
-# layout keeps answering 0x045B with US keys.
-Set-LayoutEntry
+# The list write regenerates the preload bookkeeping around it, which can
+# bring back a substitute entry an older version wrote; sweep it again so the
+# switcher is left with exactly one keyboard under Sinhala.
+Remove-StaleSubstitutes
 Remove-RetiredLayout
 Repair-TsfStores
 

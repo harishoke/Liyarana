@@ -5,13 +5,17 @@
 ; brand icon, and the script that writes the language-list entry.
 ;
 ; The keyboard identity is Windows' own Sinhala layout, KLID 0000045b, which
-; enable-input.ps1 puts in the user's language list behind a per-user substitute
-; that maps it to the US keys the hook expects. Nothing is invented, so nothing
-; can duplicate: an earlier version registered a TSF text service and defined a
-; layout of its own named "LiyanaSekara", and both are input methods in their
-; own right - which is exactly how a language ends up offering a second keyboard.
-; The installer sweeps both leftovers: it unregisters and deletes the old service
-; DLL, and removes the retired layout's HKLM entry.
+; enable-input.ps1 puts in the user's language list as the language's one input
+; method. Nothing is invented and nothing is substituted: a substituted layout
+; is how the switcher comes to list the SAME keyboard twice ("Sinhala, US
+; keyboard" and "Sinhala, Sinhala keyboard"), and the hook does not need it -
+; it decides every character itself and injects it as a Unicode event. An
+; earlier version registered a TSF text service and defined a layout of its own
+; named "LiyanaSekara", and both are input methods in their own right - which
+; is exactly how a language ends up offering a second keyboard. The installer
+; sweeps all of it: it unregisters and deletes the old service DLL, removes the
+; retired layout's HKLM entry, and the script sweeps every substitute entry
+; these designs ever wrote.
 ;
 ; The installer runs elevated because the install folder sits outside the user's
 ; profile. The language list is per-user, so it is left to enable-input.ps1,
