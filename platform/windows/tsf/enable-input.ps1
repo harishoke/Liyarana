@@ -33,6 +33,13 @@
 #
 # Windows reads the list when the language bar starts, so a sign-out (or a
 # restart of ctfmon) may be needed before the change is visible.
+#
+# `-Remove` is the uninstall's half. The language entry is what the install put in
+# the list, so it comes back out with the product: an uninstalled app has no
+# business leaving a language behind that the user has no keyboard for. The stock
+# layout is Windows' own and stays on the machine - adding Sinhala back is one
+# keyboard away - but the list no longer names it. Every substitute and stray
+# that ever carried a second keyboard is swept with it.
 
 [CmdletBinding()]
 param(
@@ -46,7 +53,6 @@ $langTag = 'si'
 $langId = '045B'
 $layoutId = '0000045b'
 $keyboardTip = $langId + ':' + $layoutId
-$plainLayout = $langId + ':' + $layoutId
 $retiredLayout = 'b000045b'
 
 $profileRoot = 'HKCU:\Control Panel\International\User Profile'
@@ -185,15 +191,22 @@ if ($Normalize) {
 }
 
 if ($Remove) {
-    # The stock layout stays: it is what the language falls back to once
-    # LiyanaSekara is gone, and it is Windows' own, so nothing here can make it
-    # duplicate. Only the substitute that turned it into US keys is undone.
+    # The entry goes through the same API the install used, so Windows maintains
+    # the stores derived from it on the way out as it did on the way in. A list
+    # that would be left empty keeps its language: an uninstall may not leave the
+    # user with no keyboard at all.
     $backup = Write-Backup
-    Set-LanguageTips @($plainLayout)
-    $substitutesPath = Join-Path $layoutRoot 'Substitutes'
-    Remove-ItemProperty -Path $substitutesPath -Name $layoutId -ErrorAction SilentlyContinue
-    Remove-ItemProperty -Path $substitutesPath -Name $retiredLayout -ErrorAction SilentlyContinue
-    Write-Output 'the language list no longer offers LiyanaSekara'
+    $list = Get-WinUserLanguageList
+    $remaining = @($list | Where-Object { $_.LanguageTag -ne $langTag })
+    if ($remaining.Count -eq 0) {
+        Write-Output 'the Sinhala language is the only one in the list; leaving it so a keyboard remains'
+    } else {
+        Set-WinUserLanguageList $remaining -Force
+        Write-Output 'the language list no longer carries the Sinhala language'
+    }
+    Remove-StaleSubstitutes
+    Remove-RetiredLayout
+    Repair-TsfStores
     exit 0
 }
 

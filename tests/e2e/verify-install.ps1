@@ -264,22 +264,12 @@ if (-not $SkipUninstall) {
         }
         Check 'no substitute entry is left' ($leftover.Count -eq 0) ($leftover -join ', ')
 
-        # The Sinhala language itself is Windows' own and is not the product's to
-        # remove: enable-input.ps1 -Remove keeps it, carrying the stock layout,
-        # while the installer's [UninstallRun] comment reads as if the entry goes.
-        # Either end state is accepted here, and the one found is printed, so the
-        # run reports the disagreement rather than choosing a side in it. What is
-        # never acceptable is a keyboard of ours surviving the uninstall.
+        # The install put the Sinhala language in the list, so the uninstall takes
+        # it back out: nothing of this product may be left behind for the user to
+        # find in Settings. The stock layout is Windows' own and stays on the
+        # machine - only the list entry goes.
         $si = @(SinhalaEntries)
-        $tipsLeft = @()
-        if ($si.Count -ge 1) {
-            $tipsLeft = @($si[0].InputMethodTips)
-        }
-        $stockOnly = $si.Count -eq 0 -or ($tipsLeft.Count -eq 1 -and $tipsLeft[0] -ieq '045B:0000045B')
-        Check 'no keyboard of ours is left under Sinhala' $stockOnly ('si carries: ' + ($tipsLeft -join ', '))
-        if ($si.Count -ge 1) {
-            Step '  after uninstall the Sinhala language is still listed, carrying the stock layout'
-        }
+        Check 'the Sinhala language entry is gone' ($si.Count -eq 0) ('si still listed: ' + (($si | ForEach-Object { $_.InputMethodTips }) -join ', '))
     } else {
         Check 'the uninstaller is installed' $false ('no unins000.exe in ' + $app)
     }
