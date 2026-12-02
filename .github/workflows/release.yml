@@ -20,6 +20,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2022
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
@@ -104,6 +106,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "iscc failed with $LASTEXITCODE" }
           Get-ChildItem installer-out | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }
 
+      # The typing harness, built from the same sources as the host beside it,
+      # so the checks below can prove the released binaries actually type.
+      - name: Build the typing end-to-end test
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64 || exit /b 1
+          cl /nologo /EHsc /std:c++20 /MT /W4 /I platform\windows\tsf\src platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+
+      # Before anything is published: run the setup that is about to be attached,
+      # silently, and check the machine it leaves behind - the files, the one
+      # Sinhala keyboard, the tray host, the settings window, typing, and the
+      # uninstall. A failure here stops the release instead of shipping it.
+      - name: Check the setup before publishing
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem 'installer-out' -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'the installer was not produced' }
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing_e2e.exe'
+          if ($LASTEXITCODE -ne 0) { throw "the setup failed its checks ($LASTEXITCODE)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typing-e2e
+          path: typing_e2e.exe
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: installer
@@ -177,3 +207,31 @@ jobs:
             gh release create $tag $installer.FullName --title "LiyanaSekara $version" --notes-file release-notes.md
           }
           if ($LASTEXITCODE -ne 0) { throw "publishing $tag failed" }
+
+  verify:
+    # After publishing: fetch the file back out of the release and run the same
+    # checks on it. What users download is what gets tested, not the copy that
+    # happened to sit on the runner.
+    needs: windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: typing-e2e
+      - name: Fetch the published installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          New-Item -ItemType Directory -Force published | Out-Null
+          gh release download '${{ needs.windows.outputs.tag }}' --pattern '*-setup.exe' --dir published --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'the published installer could not be downloaded' }
+          Get-ChildItem published | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }
+      - name: Install it silently and check what lands
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem 'published' -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'no installer in the release' }
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing_e2e.exe'
+          if ($LASTEXITCODE -ne 0) { throw "the released software failed its checks ($LASTEXITCODE)" }

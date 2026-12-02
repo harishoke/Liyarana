@@ -112,6 +112,40 @@ jobs:
           call "%VCVARS%" x64
           cl /nologo /EHsc /std:c++20 /MT /W4 /I platform\windows\hook platform\windows\hook\test\updater_test.cpp platform\windows\hook\updater.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:updater_test.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib winhttp.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
           updater_test.exe || exit /b 1
+      - name: Build the typing end-to-end test
+        # The whole chain at once: SendInput keystrokes into a real EDIT control
+        # of the test's own, through the running hook, compared against what the
+        # engine says each phrase should be. It needs a desktop to focus, which
+        # is why it lives on the Windows runner and not with the engine tests.
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64
+          cl /nologo /EHsc /std:c++20 /MT /W4 /I platform\windows\tsf\src platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+
+      - name: Run the typing end-to-end test
+        # The host leaves injected keys alone unless it is told this is a test,
+        # so it is started with the allowance and stopped again afterwards.
+        shell: pwsh
+        run: |
+          Copy-Item 'assets\brand\liyanasekara.ico' 'liyanasekara.ico' -Force
+          $env:LIYANASEKARA_ALLOW_INJECTED = '1'
+          $host_ = Start-Process '.\liyanasekara-hook.exe' -PassThru
+          Start-Sleep -Seconds 3
+          try {
+            & '.\typing_e2e.exe'
+            if ($LASTEXITCODE -ne 0) { throw "typing_e2e exited $LASTEXITCODE" }
+          } finally {
+            Stop-Process -Id $host_.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typing-e2e
+          path: typing_e2e.exe
+          if-no-files-found: error
+
       # The tray reads its icon from a file beside the executable, so both go in
       # the artifact and the installer picks them up as a pair.
       - name: Collect
@@ -169,3 +203,29 @@ jobs:
           name: installer-preview
           path: installer-out/*.exe
           if-no-files-found: error
+
+  installed:
+    # The setup, run the way a user runs it, on a machine nobody is looking at.
+    # Every release is gated on this job: it is the evidence that the file the
+    # release attaches actually installs, leaves one Sinhala keyboard, starts
+    # its two programs, types, and uninstalls cleanly.
+    needs: [installer, hook]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-preview
+          path: setup
+      - uses: actions/download-artifact@v4
+        with:
+          name: typing-e2e
+          path: typing
+      - name: Install it silently and check what lands
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem 'setup' -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'no installer in the artifact' }
+          Write-Output ("installing " + $setup.Name)
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing\typing_e2e.exe'
+          if ($LASTEXITCODE -ne 0) { throw "the installed software failed its checks ($LASTEXITCODE)" }

@@ -162,9 +162,11 @@ int main() {
     }
     SetFocus(edit);
 
-    // The Sinhala keyboard, the one LiyanaSekara registers; the hook sees
-    // the foreground language turn Sinhala and turns itself on.
-    HKL sinhala = LoadKeyboardLayoutW(L"b000045b", KLF_SUBSTITUTE_OK);
+    // The Sinhala keyboard, the one LiyanaSekara leaves in the language list -
+    // Windows' own layout, KLID 0000045b, not the private id older versions
+    // invented; the hook sees the foreground language turn Sinhala and turns
+    // itself on.
+    HKL sinhala = LoadKeyboardLayoutW(L"0000045B", KLF_SUBSTITUTE_OK);
     if (sinhala == nullptr) {
         std::printf("cannot load the Sinhala layout\n");
         return 1;

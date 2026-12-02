@@ -18,3 +18,4 @@ platform/windows/*/test/build/
 # cl.exe object files that land in the working directory of a build
 *.obj
 tests/sandbox/share/
+tests/sandbox/sandbox-run.log

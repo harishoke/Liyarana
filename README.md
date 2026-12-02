@@ -96,6 +96,26 @@ rewrites whole words, so any divergence in the tail-only diff is a failure. It c
 reported mid-word click bug at every caret position and fuzzes 60 000 keystrokes; CI runs it on
 every push.
 
+What a user actually gets is checked by `tests/e2e/verify-install.ps1`: it runs the setup with
+`/SILENT` and then asserts what the machine ends up with - the installed files, exactly one Sinhala
+keyboard in the language list, no substitute entry, no retired layout or text service left behind,
+the tray host running with the hook installed, the settings window starting and staying up,
+`typing_e2e` typing a phrase through the installed hook, and the uninstall taking all of it away
+again. The workflows run it on every push, and around every release: once against the setup that is
+about to be attached, and once against the file the release serves afterwards. All of that happens
+on a runner, so nothing opens on the machine being worked on.
+
+For the cases that need a real desktop session, `tests/sandbox` runs the same script inside a
+throwaway Windows Sandbox:
+
+```
+tests\sandbox\run-on-host.ps1 -Installer C:\dist\LiyanaSekara-0.5.2-setup.exe
+```
+
+It copies the setup, the checks and `typing_e2e.exe` (compiled like `stress.cpp`, against the engine
+library) into `tests\sandbox\share`, prints the verdict, and the sandbox shuts itself down at the
+end.
+
 Registering the service writes under HKLM and needs an elevated shell:
 
 ```
