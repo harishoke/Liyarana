@@ -1,0 +1,17 @@
+<Configuration>
+  <!-- LiyanaSekara's end-to-end test cage: a disposable Windows, closed over an
+       empty folder. The host maps tests/sandbox/share into it, the installer
+       and the test script arrive through that folder, and the results go back
+       the same way. Nothing else crosses the edge: no network, no clipboard. -->
+  <Networking>Disable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>F:\liyarana_space\tests\sandbox\share</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\share</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\WDAGUtilityAccount\Desktop\share\run-tests.ps1</Command>
+  </LogonCommand>
+</Configuration>

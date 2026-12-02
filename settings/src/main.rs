@@ -269,8 +269,39 @@ fn push_state(ui: &AppWindow, state: &State) {
     ui.set_dark(resolve_dark(state.theme));
 }
 
+/// A line in `%LOCALAPPDATA%\LiyanaSekara\settings.log`.
+///
+/// The window is a windowed-subsystem process: when it fails to start, there is
+/// no console to say why, and the user only sees that nothing happened. This is
+/// what makes that failure answerable - the sandbox test reads the same file.
+fn log_line(text: &str) {
+    use std::io::Write;
+    let Some(base) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let dir = std::path::PathBuf::from(base).join("LiyanaSekara");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("settings.log"))
+    {
+        let _ = writeln!(file, "{text}");
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
-    let ui = AppWindow::new()?;
+    log_line(&format!("start version={}", env!("CARGO_PKG_VERSION")));
+    std::panic::set_hook(Box::new(|info| {
+        log_line(&format!("panic: {info}"));
+    }));
+    let ui = match AppWindow::new() {
+        Ok(ui) => ui,
+        Err(error) => {
+            log_line(&format!("window creation failed: {error}"));
+            return Err(error);
+        }
+    };
     let state = Rc::new(RefCell::new(State::load()));
 
     ui.set_version(env!("CARGO_PKG_VERSION").into());
@@ -371,5 +402,10 @@ fn main() -> Result<(), slint::PlatformError> {
 
     ui.on_open_url(|url| open_url(&url));
 
-    ui.run()
+    let result = ui.run();
+    match &result {
+        Ok(()) => log_line("closed"),
+        Err(error) => log_line(&format!("run failed: {error}")),
+    }
+    result
 }

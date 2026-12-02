@@ -15,7 +15,12 @@ sinhala-tables.workspace = true
 slint = { version = "1", default-features = false, features = [
     "std",
     "backend-winit",
-    "renderer-femtovg",
+    # The software renderer, not a GPU one: a settings window draws a handful of
+    # rectangles and letters, and it has to open on machines without a usable
+    # OpenGL or Direct3D stack - a Windows Sandbox, a remote session, a VM with
+    # no graphics driver. A GPU renderer exits with an error there, which reads
+    # to the user as "the window does not open".
+    "renderer-software",
     "compat-1-2",
 ] }
 windows-sys = { version = "0.59", features = [
