@@ -140,10 +140,24 @@ jobs:
             Stop-Process -Id $host_.Id -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Build the switcher enumerator
+        # registrar.exe profiles prints the TSF input-processor profiles the
+        # language switcher draws. That is the only view that shows a second
+        # Sinhala keyboard: it is not a language-list entry, so the list checks
+        # pass while Win+Space lists two.
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64
+          cl /nologo /EHsc /std:c++20 /MT /O2 /W4 platform\windows\registrar\registrar.cpp /Fe:registrar.exe /link ole32.lib uuid.lib user32.lib advapi32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+
       - uses: actions/upload-artifact@v4
         with:
           name: typing-e2e
-          path: typing_e2e.exe
+          path: |
+            typing_e2e.exe
+            registrar.exe
           if-no-files-found: error
 
       # The tray reads its icon from a file beside the executable, so both go in
@@ -221,11 +235,17 @@ jobs:
         with:
           name: typing-e2e
           path: typing
+      - name: Extract the typing corpus
+        # The project's own typing test, as the words a person would press.
+        shell: pwsh
+        run: |
+          ./tests/e2e/extract-typing-corpus.ps1 -Out typing-corpus.txt -MaxPhrases 2
+          if (-not (Test-Path typing-corpus.txt)) { throw 'the corpus was not written' }
       - name: Install it silently and check what lands
         shell: pwsh
         run: |
           $setup = Get-ChildItem 'setup' -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'no installer in the artifact' }
           Write-Output ("installing " + $setup.Name)
-          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing\typing_e2e.exe'
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\typing\registrar.exe'
           if ($LASTEXITCODE -ne 0) { throw "the installed software failed its checks ($LASTEXITCODE)" }

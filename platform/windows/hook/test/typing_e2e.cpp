@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cwctype>
 #include <string>
 #include <vector>
@@ -139,13 +140,87 @@ bool TakeForeground(HWND window) {
     return GetForegroundWindow() == window;
 }
 
+// A person does not type in one burst. Keys land tens of milliseconds apart,
+// every word starts after a breath, and a wrong key is taken back with
+// backspace. The composition bookkeeping has to survive all three, so the human
+// run does exactly that - and the text it ends up with must be the same.
+unsigned NextRandom() {
+    static unsigned state = GetTickCount() | 1u;
+    state = state * 1664525u + 1013904223u;
+    return state >> 8;
+}
+
+void PauseBetween(int low_ms, int high_ms) {
+    const int span = high_ms - low_ms;
+    Sleep(low_ms + (span > 0 ? static_cast<int>(NextRandom() % static_cast<unsigned>(span)) : 0));
+}
+
+void DrainMessages() {
+    MSG msg = {};
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+}
+
+void SendKey(WORD vk) {
+    INPUT events[2] = {};
+    events[0].type = INPUT_KEYBOARD;
+    events[0].ki.wVk = vk;
+    events[0].ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
+    events[1] = events[0];
+    events[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    SendInput(2, events, sizeof(INPUT));
+}
+
+// The corpus: one phrase per line, blank lines and '#' comments skipped. It is
+// the Singlish half of tests\typing_test.md, extracted by the harness that runs
+// this, so the words being typed are the ones the project already keeps as its
+// typing test.
+std::vector<std::wstring> LoadPhrases(const wchar_t* path) {
+    std::vector<std::wstring> phrases;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        std::printf("cannot open %ls (error %lu)\n", path, GetLastError());
+        return phrases;
+    }
+    LARGE_INTEGER size{};
+    GetFileSizeEx(file, &size);
+    std::string bytes(static_cast<size_t>(size.QuadPart), '\0');
+    DWORD read = 0;
+    ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr);
+    CloseHandle(file);
+    bytes.resize(read);
+
+    const std::wstring text = ToWString(bytes.c_str());
+    std::wstring current;
+    for (const wchar_t ch : text) {
+        if (ch == L'\n') {
+            if (!current.empty() && current[0] != L'#') {
+                phrases.push_back(current);
+            }
+            current.clear();
+        } else if (ch != L'\r') {
+            current.push_back(ch);
+        }
+    }
+    if (!current.empty() && current[0] != L'#') {
+        phrases.push_back(current);
+    }
+    return phrases;
+}
+
 void Report(const wchar_t* phrase, const std::wstring& expected, const std::wstring& got) {
     const bool ok = expected == got;
     std::printf("[%s] \"", ok ? "ok" : "FAIL");
-    for (const wchar_t* p = phrase; *p != 0; ++p) {
+    // A paragraph is the corpus now, not a word: the name in the log is the
+    // opening of it, and the full text only appears when it fails.
+    size_t shown = 0;
+    for (const wchar_t* p = phrase; *p != 0 && shown < 48; ++p, ++shown) {
         std::putwchar(*p);
     }
-    std::printf("\"\n");
+    std::printf("%s\"\n", phrase[shown] != 0 ? "..." : "");
     if (ok) {
         return;
     }
@@ -171,8 +246,34 @@ void Report(const wchar_t* phrase, const std::wstring& expected, const std::wstr
 
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
+
+    // --human types at human pace with word pauses and taken-back mistakes; a
+    // path supplies the corpus instead of the built-in phrases.
+    bool human = false;
+    std::wstring corpus_path;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--human") == 0) {
+            human = true;
+        } else {
+            corpus_path = ToWString(argv[i]);
+        }
+    }
+    std::vector<std::wstring> phrases;
+    if (!corpus_path.empty()) {
+        phrases = LoadPhrases(corpus_path.c_str());
+        std::printf("corpus: %zu phrase(s) from %ls\n", phrases.size(), corpus_path.c_str());
+        if (phrases.empty()) {
+            std::printf("the corpus is empty or unreadable\n");
+            return 1;
+        }
+    } else {
+        for (const wchar_t* phrase : kPhrases) {
+            phrases.push_back(phrase);
+        }
+    }
+
     const wchar_t kClass[] = L"LiyanaE2E";
     WNDCLASSW wc = {};
     wc.lpfnWndProc = DefWindowProcW;
@@ -215,7 +316,8 @@ int main() {
 
     // A phrase with a character this harness has no key for would type one
     // character short and read as a product failure; say what it is instead.
-    for (const wchar_t* phrase : kPhrases) {
+    for (const std::wstring& phraseText : phrases) {
+        const wchar_t* phrase = phraseText.c_str();
         for (const wchar_t* p = phrase; *p != 0; ++p) {
             if (VirtualKeyFor(*p) == 0) {
                 std::printf("no key for U+%04X in \"%ls\"\n", static_cast<unsigned>(*p),
@@ -226,8 +328,9 @@ int main() {
         }
     }
 
-    int phrases = 0;
-    for (const wchar_t* phrase : kPhrases) {
+    int typed = 0;
+    for (const std::wstring& phraseText : phrases) {
+        const wchar_t* phrase = phraseText.c_str();
         // Something in the environment can pull the foreground away between
         // phrases; the hook only converts for a Sinhala foreground window, so
         // it is taken again before every phrase.
@@ -240,6 +343,26 @@ int main() {
         SendMessageW(edit, WM_SETTEXT, 0, reinterpret_cast<LPARAM>(L""));
         PumpUntilQuiet();
 
+        if (human) {
+            // Keys a person would press: a pause between keys, a longer one
+            // after each word, and now and then a wrong key taken back. The
+            // composition has to land on the same text either way.
+            int word = 0;
+            for (const wchar_t* p = phrase; *p != 0; ++p) {
+                if (*p == L' ' && ++word % 7 == 0) {
+                    SendKey(static_cast<WORD>(L'K'));
+                    PauseBetween(60, 150);
+                    DrainMessages();
+                    SendKey(VK_BACK);
+                    PauseBetween(70, 160);
+                    DrainMessages();
+                }
+                SendKey(VirtualKeyFor(*p));
+                const bool space = *p == L' ';
+                PauseBetween(space ? 170 : 45, space ? 520 : 140);
+                DrainMessages();
+            }
+        } else {
         // Every keystroke in one burst, the way a real keyboard reports
         // them: plain key down, key up, nothing between. The layout or the
         // hook decides what they mean.
@@ -260,7 +383,8 @@ int main() {
             up.ki.dwFlags = KEYEVENTF_KEYUP;
             events.push_back(up);
         }
-        SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
+            SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
+        }
         PumpUntilQuiet();
 
         const int length = GetWindowTextLengthW(edit);
@@ -268,12 +392,13 @@ int main() {
         GetWindowTextW(edit, got.data(), length + 1);
 
         Report(phrase, EngineText(phrase), got);
-        ++phrases;
+        ++typed;
     }
 
     ActivateKeyboardLayout(previous, 0);
     DestroyWindow(window);
 
-    std::printf("%d phrase(s), %d failure(s)\n", phrases, g_failures);
+    std::printf("%d phrase(s), %d failure(s), pacing=%s\n", typed,
+                g_failures, human ? "human" : "burst");
     return g_failures == 0 ? 0 : 1;
 }

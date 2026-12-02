@@ -35,6 +35,17 @@ param(
     # turn keystrokes into Sinhala on the machine.
     [string] $TypingExe = '',
 
+    # The Singlish corpus to type, from tests\typing_test.md through
+    # tests\e2e\extract-typing-corpus.ps1. Given, the typing run paces itself
+    # like a person and types this instead of the harness's built-in phrases.
+    [string] $TypingCorpus = '',
+
+    # registrar.exe from platform\windows\registrar. Given, the run also prints
+    # what the language switcher draws - the TSF profile enumeration, which is
+    # not the same thing as the language list - and fails on a second Sinhala
+    # keyboard there.
+    [string] $Registrar = '',
+
     # Leave the install in place instead of uninstalling at the end. The
     # sandbox keeps it off so its session cannot hold a file the uninstaller
     # needs to remove mid-run; nobody want that on a runner either.
@@ -194,6 +205,29 @@ if (Test-Path $hookLog) {
 }
 Check 'the keyboard hook is installed' ($hookText -match 'hook ready') ((Tail $hookLog 5) -join ' | ')
 
+# ------------------------------------------------- 3b. what the switcher draws
+# Win+Space draws the TSF input-processor profiles, and a second one under the
+# Sinhala language - "Sinhala, US keyboard" beside "Sinhala, Sinhala keyboard" -
+# is the duplicate the language list cannot show: it is not in the list, so the
+# list checks above pass while the user sees two keyboards.
+if ($Registrar) {
+    Step 'what the switcher draws:'
+    $profiles = @()
+    if (Test-Path $Registrar) {
+        $profiles = @(& $Registrar 'profiles' 2>&1 | ForEach-Object { $_.ToString().Trim() } |
+            Where-Object { $_.Length -gt 0 })
+    }
+    foreach ($line in $profiles) {
+        Step ('  ' + $line)
+    }
+    $siProfiles = @($profiles | Where-Object { $_ -match 'type=2 langid=0x045b hkl=' })
+    Check 'the Sinhala language carries one keyboard' ($siProfiles.Count -eq 1) ('keyboards: ' + ($siProfiles -join ' | '))
+    $stock = @($siProfiles | Where-Object { $_ -match 'hkl=0x045b045b' })
+    Check 'that keyboard is the stock Sinhala layout' ($stock.Count -eq 1) ($siProfiles -join ' | ')
+} else {
+    Step 'switcher: no -Registrar given, skipped'
+}
+
 # ------------------------------------------------------- 4. settings window
 Step 'starting the settings window'
 $settingsExe = Join-Path $app 'liyanasekara-settings.exe'
@@ -260,7 +294,16 @@ if ($TypingExe) {
         Start-Process -FilePath (Join-Path $app 'liyanasekara-hook.exe') | Out-Null
         Start-Sleep -Seconds 3
         $typingPath = (Resolve-Path $TypingExe).Path
-        $typing = Start-Process -FilePath $typingPath -NoNewWindow -Wait -PassThru
+        $typingArgs = @()
+        if ($TypingCorpus -and (Test-Path $TypingCorpus)) {
+            $corpusPath = (Resolve-Path $TypingCorpus).Path
+            $corpusLines = @(Get-Content $corpusPath -Encoding UTF8 | Where-Object { $_.Trim().Length -gt 0 })
+            Step ('  corpus: ' + $corpusLines.Count + ' phrase(s), ' + (($corpusLines | ForEach-Object { $_.Length } | Measure-Object -Sum).Sum) + ' characters, typed at human pace')
+            $typingArgs = @('--human', $corpusPath)
+        } elseif ($TypingCorpus) {
+            Step ('  corpus missing: ' + $TypingCorpus)
+        }
+        $typing = Start-Process -FilePath $typingPath -ArgumentList $typingArgs -NoNewWindow -Wait -PassThru
         Check 'the typing test passes' ($typing.ExitCode -eq 0) ('typing_e2e.exe exited ' + $typing.ExitCode)
     }
 } else {
