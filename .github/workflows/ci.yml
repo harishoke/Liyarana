@@ -140,10 +140,16 @@ jobs:
         with:
           name: tip_x64
           path: tip
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build the settings window
+        run: cargo build --release -p liyanasekara-settings --target x86_64-pc-windows-msvc
       - name: Stage
         shell: pwsh
         run: |
           Copy-Item 'tip\tip_x64.dll' 'dist\tip_x64.dll'
+          Copy-Item 'target\x86_64-pc-windows-msvc\release\liyanasekara-settings.exe' 'dist\'
           Copy-Item 'platform\windows\tsf\enable-input.ps1' 'dist\'
           Get-ChildItem dist | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }
       - name: Compile setup
