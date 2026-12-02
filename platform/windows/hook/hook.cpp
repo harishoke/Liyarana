@@ -776,6 +776,9 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     if (vk != VK_SHIFT && vk != VK_LSHIFT && vk != VK_RSHIFT) {
         g_shift_tap_pending = false;
     }
+    if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT) {
+        return CallNextHookEx(g_hook, code, wparam, lparam);
+    }
 
     const bool ctrl = Down(VK_CONTROL);
     const bool alt = Down(VK_MENU);
