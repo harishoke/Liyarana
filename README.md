@@ -50,7 +50,8 @@ The Sinhala language keeps its normal layout, which is pointed at English undern
 inside Sinhala words (`ක.` rather than a Sinhala full stop). Its keyboard list therefore holds a
 single entry, and that entry is LiyanaSekara itself, with the app's icon. For a single word
 in the other script without leaving the language, `Ctrl+Alt+L` or a double tap of `Shift` toggles
-until the next Win+Space; the tray icon does the same.
+until the next Win+Space; clicking the tray icon opens its menu, where Sinhala and English do the
+same and **Settings...** opens the window.
 
 Typists who learned the classic typewriter layout rather than the phonetic scheme can switch the
 engine to **Legacy mode** from the tray menu or Settings; it translates each key through Windows'

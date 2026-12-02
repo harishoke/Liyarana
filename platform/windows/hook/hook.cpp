@@ -208,6 +208,13 @@ liyanasekara::config::Config g_config;
 // turns into a fresh read of the config - no shared state, no restart.
 UINT g_reload_config = 0;
 
+// A second start of this executable is the user double-clicking the app's own
+// icon while the host is already running. There is nothing for a second host to
+// do - one owns the hooks - so it asks the running one, by this message, to open
+// the window the icon is for. Appearing to do nothing is what made the app look
+// broken.
+UINT g_open_settings = 0;
+
 const wchar_t* TrayTip() {
     return g_enabled ? L"LiyanaSekara: Sinhala (Win+Space for English)"
                      : L"LiyanaSekara: English (Win+Space for Sinhala)";
@@ -1106,9 +1113,12 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
             OnUpdateDownloaded(wparam, lparam);
             return 0;
         case kTrayMessage:
-            if (LOWORD(lparam) == WM_LBUTTONUP) {
-                SetEnabled(!g_enabled);
-            } else if (LOWORD(lparam) == WM_RBUTTONUP) {
+            // Both buttons open the menu. Left-click used to flip the mode
+            // silently, which is the opposite of what a tray icon promises: a
+            // user reaching for "Settings..." got a language swap and no menu,
+            // with nothing on screen to say so. The toggle is in the menu, on
+            // Ctrl+Alt+L, and on a double tap of Shift.
+            if (LOWORD(lparam) == WM_LBUTTONUP || LOWORD(lparam) == WM_RBUTTONUP) {
                 ShowTrayMenu();
             } else if (lparam == NIN_BALLOONUSERCLICK) {
                 AskInstallUpdate();
@@ -1124,6 +1134,11 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
             // The settings window writes the registry and announces it here.
             if (g_reload_config != 0 && message == g_reload_config) {
                 ReloadConfig();
+                return 0;
+            }
+            // A second start of the app's own icon asks for its window.
+            if (g_open_settings != 0 && message == g_open_settings) {
+                LaunchSettings();
                 return 0;
             }
             return DefWindowProcW(window, message, wparam, lparam);
@@ -1285,14 +1300,25 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
         }
     }
 
-    // One instance owns the hooks. --settings is kept for the shortcut that
-    // used to carry it: it opens the window and leaves the hook alone.
+    // One instance owns the hooks. A second start is the app's own icon being
+    // clicked again, so it answers with the settings window: the running host is
+    // asked by message to open it, and if there is no running host to ask, this
+    // process opens it itself and leaves. --settings stays as a direct request
+    // for the shortcut that carries it.
     const bool want_settings =
         command_line != nullptr && wcsstr(command_line, L"--settings") != nullptr;
     g_reload_config = RegisterWindowMessageW(L"LiyanaSekaraReloadConfig");
+    g_open_settings = RegisterWindowMessageW(L"LiyanaSekaraOpenSettings");
     HANDLE single = CreateMutexW(nullptr, TRUE, L"LiyanaSekaraHookHost");
     if (single == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
-        Log(L"another hook host is already running");
+        const HWND running = FindWindowW(L"LiyanaSekaraHookPump", nullptr);
+        if (running != nullptr && g_open_settings != 0) {
+            PostMessageW(running, g_open_settings, 0, 0);
+            Log(L"another hook host is running; asked it to open settings");
+        } else {
+            Log(L"another hook host is running; opening settings here");
+            LaunchSettings();
+        }
         return 0;
     }
 
