@@ -126,7 +126,7 @@ jobs:
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64 || exit /b 1
-          cl /nologo /EHsc /std:c++20 /MT /O2 /W4 platform\windows\registrar\registrar.cpp /Fe:registrar.exe /link ole32.lib uuid.lib user32.lib advapi32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+          cl /nologo /EHsc /std:c++20 /MT /O2 /W4 platform\windows\registrar\registrar.cpp /Fe:registrar.exe /link ole32.lib oleaut32.lib uuid.lib user32.lib advapi32.lib /SUBSYSTEM:CONSOLE || exit /b 1
 
       - name: Extract the typing corpus
         shell: pwsh
