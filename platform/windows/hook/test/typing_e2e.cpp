@@ -58,6 +58,39 @@ std::wstring EngineText(const wchar_t* phrase) {
     return doc;
 }
 
+// The virtual-key code a physical key carries - the inverse of the hook's
+// CharForKey, which is what the host reads to decide the character. Letters and
+// digits are their own uppercase codes; punctuation lives on the OEM keys and
+// not on its ASCII value. A packet carrying 0x3B for ';' is dropped by the
+// system before any window or hook sees it, so a phrase with punctuation in it
+// would silently come up one character short.
+WORD VirtualKeyFor(wchar_t ch) {
+    if (ch >= L'a' && ch <= L'z') {
+        return static_cast<WORD>(towupper(ch));
+    }
+    if (ch >= L'A' && ch <= L'Z') {
+        return static_cast<WORD>(ch);
+    }
+    if (ch >= L'0' && ch <= L'9') {
+        return static_cast<WORD>(ch);
+    }
+    switch (ch) {
+        case L' ': return VK_SPACE;
+        case L'.': return VK_OEM_PERIOD;
+        case L',': return VK_OEM_COMMA;
+        case L';': return VK_OEM_1;
+        case L'/': return VK_OEM_2;
+        case L'`': return VK_OEM_3;
+        case L'[': return VK_OEM_4;
+        case L'\\': return VK_OEM_5;
+        case L']': return VK_OEM_6;
+        case L'\'': return VK_OEM_7;
+        case L'-': return VK_OEM_MINUS;
+        case L'=': return VK_OEM_PLUS;
+        default: return 0;
+    }
+}
+
 std::wstring ToWString(const char* text) {
     const int len = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
     std::wstring out(len - 1, L'\0');
@@ -180,6 +213,19 @@ int main() {
         return 1;
     }
 
+    // A phrase with a character this harness has no key for would type one
+    // character short and read as a product failure; say what it is instead.
+    for (const wchar_t* phrase : kPhrases) {
+        for (const wchar_t* p = phrase; *p != 0; ++p) {
+            if (VirtualKeyFor(*p) == 0) {
+                std::printf("no key for U+%04X in \"%ls\"\n", static_cast<unsigned>(*p),
+                            phrase);
+                ActivateKeyboardLayout(previous, 0);
+                return 1;
+            }
+        }
+    }
+
     int phrases = 0;
     for (const wchar_t* phrase : kPhrases) {
         // Something in the environment can pull the foreground away between
@@ -200,9 +246,7 @@ int main() {
         std::vector<INPUT> events;
         events.reserve(wcslen(phrase) * 2 + 2);
         for (const wchar_t* p = phrase; *p != 0; ++p) {
-            // Virtual-key codes are uppercase for letters; a lowercase one
-            // is a numpad code or no key at all, and the system drops the packet.
-            const WORD vk = static_cast<WORD>(towupper(*p));
+            const WORD vk = VirtualKeyFor(*p);
             const WORD scan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
             INPUT down = {};
             down.type = INPUT_KEYBOARD;
