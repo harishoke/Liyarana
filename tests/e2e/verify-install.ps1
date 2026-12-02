@@ -76,9 +76,44 @@ function Tail($path, $count) {
     return @(Get-Content $path -Tail $count -Encoding UTF8)
 }
 
+# Get-WinUserLanguageList marshals a WinRT argument that a session with no
+# interactive desktop cannot supply - it throws "Cannot marshal 'parameter #2'"
+# on a runner - and a check that cannot run is worse than none. The same list
+# lives under User Profile, which is what the language bar reads: "Languages"
+# holds the tags, and each tag has a subkey of its own whose values are named
+# after the keyboards the language carries ("045B:0000045B" beside
+# CachedLanguageName and the other bookkeeping). The API is used where it
+# answers, the registry otherwise, and the step says which one answered.
+function SinhalaFromRegistry() {
+    $profile = 'HKCU:\Control Panel\International\User Profile'
+    if (-not (Test-Path $profile)) {
+        return @()
+    }
+    $languages = @((Get-Item $profile).GetValue('Languages'))
+    $entries = @()
+    foreach ($tag in $languages) {
+        if ($tag -ne 'si') {
+            continue
+        }
+        $tips = @()
+        $languageKey = Join-Path $profile $tag
+        if (Test-Path $languageKey) {
+            $tips = @((Get-Item $languageKey).GetValueNames() | Where-Object { $_ -match '^[0-9A-Fa-f]{4}:' })
+        }
+        $entries += [pscustomobject]@{ LanguageTag = 'si'; InputMethodTips = $tips }
+    }
+    return $entries
+}
+
 function SinhalaEntries() {
-    $list = Get-WinUserLanguageList
-    return @($list | Where-Object { $_.LanguageTag -eq 'si' })
+    try {
+        $list = @(Get-WinUserLanguageList)
+        $script:LanguageListSource = 'language list'
+        return @($list | Where-Object { $_.LanguageTag -eq 'si' })
+    } catch {
+        $script:LanguageListSource = 'language list (registry)'
+        return @(SinhalaFromRegistry)
+    }
 }
 
 if (-not (Test-Path $Installer)) {
@@ -121,8 +156,8 @@ foreach ($name in @('liyanasekara-hook.exe', 'liyanasekara-settings.exe',
 Check 'no text service dll installed' (-not (Test-Path (Join-Path $app 'tip_x64.dll'))) 'tip_x64.dll is in the install folder'
 
 # ------------------------------------------------------- 2. language identity
-Step 'language list:'
 $si = @(SinhalaEntries)
+Step ('from the ' + $script:LanguageListSource + ':')
 Check 'the Sinhala language exists once' ($si.Count -eq 1) ('si entries: ' + $si.Count)
 if ($si.Count -ge 1) {
     $tips = @($si[0].InputMethodTips)
