@@ -1,0 +1,31 @@
+[package]
+name = "liyanasekara-settings"
+description = "The LiyanaSekara settings window, drawn with Slint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "liyanasekara-settings"
+path = "src/main.rs"
+
+[dependencies]
+sinhala-tables.workspace = true
+slint = { version = "1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "compat-1-2",
+] }
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Registry",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+] }
+
+[build-dependencies]
+slint-build = "1"

@@ -1,6 +1,7 @@
-// What the settings window needs from its host process. Implemented by
-// hook.cpp; the settings window is the only caller, and both live in the same
-// process, so these are plain functions rather than a window message protocol.
+// What the tray menu and the settings path need from the host process.
+// Implemented by hook.cpp. The settings window itself is a separate process
+// now and talks to the host through the registry and one broadcast message, so
+// what is left here is the tray's own use of the same code.
 #pragma once
 
 #include "config.h"

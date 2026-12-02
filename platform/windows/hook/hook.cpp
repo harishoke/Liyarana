@@ -51,7 +51,6 @@
 #include "../tsf/src/engine_ffi.h"
 #include "config.h"
 #include "host.h"
-#include "settings.h"
 #include "updater.h"
 
 namespace {
@@ -204,9 +203,10 @@ std::wstring g_update_url;
 // window. The hook consults the one copy on every keystroke.
 liyanasekara::config::Config g_config;
 
-// A second instance started with --settings asks the running one to open the
-// settings window through this broadcast message; registered at startup.
-UINT g_show_settings = 0;
+// The settings window is a separate process. It writes the same registry keys
+// and then announces the change with this broadcast message, which the pump
+// turns into a fresh read of the config - no shared state, no restart.
+UINT g_reload_config = 0;
 
 const wchar_t* TrayTip() {
     return g_enabled ? L"LiyanaSekara: Sinhala (Win+Space for English)"
@@ -606,6 +606,44 @@ void SetEngineMode(int mode) {
     Log(L"engine mode=%u", wanted);
 }
 
+// The settings window is its own process: this one is a keyboard hook and must
+// never wait on a window. It sits beside the hook in the install folder.
+void LaunchSettings() {
+    wchar_t module[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, module, MAX_PATH) == 0) {
+        return;
+    }
+    std::wstring path(module);
+    const size_t slash = path.find_last_of(L"\/");
+    if (slash == std::wstring::npos) {
+        return;
+    }
+    path.resize(slash + 1);
+    path += L"liyanasekara-settings.exe";
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    std::wstring command = L"\"" + path + L"\"";
+    if (CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                       nullptr, &startup, &process) == 0) {
+        Log(L"settings launch failed error=%lu", GetLastError());
+        return;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+}
+
+// What the settings window changed, read back the way the hook reads it at
+// startup. The tray follows the theme, the engine follows the mode.
+void ReloadConfig() {
+    const liyanasekara::config::Config config = liyanasekara::config::Load();
+    g_config = config;
+    SetEngineMode(config.mode);
+    RefreshTray();
+    Log(L"config reloaded mode=%d theme=%d", config.mode, config.theme);
+}
+
 // `quiet` is used when the change comes from the input language itself: Windows
 // already shows the language indicator, so feedback there would only be noise.
 void SetEnabled(bool enabled, bool quiet = false) {
@@ -933,7 +971,6 @@ void OnUpdateChecked(WPARAM wparam, LPARAM lparam) {
     std::unique_ptr<liyanasekara::updater::CheckResult> result(
         reinterpret_cast<liyanasekara::updater::CheckResult*>(lparam));
     g_update_busy = false;
-    const bool to_settings = liyanasekara::settings::Open();
     switch (static_cast<liyanasekara::updater::CheckStatus>(wparam)) {
         case liyanasekara::updater::CheckStatus::Available:
             g_update_available = true;
@@ -942,26 +979,19 @@ void OnUpdateChecked(WPARAM wparam, LPARAM lparam) {
             Log(L"update: %s available", result->version.c_str());
             ShowBalloon((L"LiyanaSekara " + result->version + L" is available").c_str(),
                         L"Click here to download and install.");
-            if (to_settings) {
-                liyanasekara::settings::OnCheckResult(
-                    (L"Version " + result->version + L" is available.").c_str());
+            if (result->manual) {
+                AskInstallUpdate();
             }
             break;
         case liyanasekara::updater::CheckStatus::UpToDate:
             Log(L"update: up to date (%s)", result->version.c_str());
-            if (to_settings) {
-                liyanasekara::settings::OnCheckResult(
-                    (L"You are up to date - version " + result->version + L".").c_str());
-            } else if (result->manual) {
+            if (result->manual) {
                 ShowBalloon(L"LiyanaSekara", L"You are up to date.");
             }
             break;
         default:
             Log(L"update: check failed");
-            if (to_settings) {
-                liyanasekara::settings::OnCheckResult(
-                    L"Could not reach GitHub. Try again later.");
-            } else if (result->manual) {
+            if (result->manual) {
                 ShowBalloon(L"LiyanaSekara", L"Could not reach GitHub. Try again later.");
             }
             break;
@@ -976,15 +1006,10 @@ void OnUpdateDownloaded(WPARAM wparam, LPARAM lparam) {
             liyanasekara::updater::DownloadStatus::Ok &&
         !result->path.empty()) {
         Log(L"update: installer at %s", result->path.c_str());
-        if (liyanasekara::settings::Open()) {
-            liyanasekara::settings::OnCheckResult(L"Downloaded. The installer is starting...");
-        }
+        ShowBalloon(L"LiyanaSekara", L"Downloaded. The installer is starting...");
         RunInstaller(result->path);
     } else {
         Log(L"update: download failed");
-        if (liyanasekara::settings::Open()) {
-            liyanasekara::settings::OnCheckResult(L"Could not download the update.");
-        }
         ShowBalloon(L"LiyanaSekara", L"Could not download the update.");
     }
 }
@@ -1050,7 +1075,7 @@ void ShowTrayMenu() {
             break;
         }
         case kMenuSettings:
-            liyanasekara::settings::Show();
+            LaunchSettings();
             break;
         case kMenuExit:
             PostMessageW(g_pump, WM_CLOSE, 0, 0);
@@ -1096,10 +1121,9 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
             PostQuitMessage(0);
             return 0;
         default:
-            // The --settings relay: a second instance broadcast this so the
-            // running one opens the settings window.
-            if (g_show_settings != 0 && message == g_show_settings) {
-                liyanasekara::settings::Show();
+            // The settings window writes the registry and announces it here.
+            if (g_reload_config != 0 && message == g_reload_config) {
+                ReloadConfig();
                 return 0;
             }
             return DefWindowProcW(window, message, wparam, lparam);
@@ -1261,19 +1285,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
         }
     }
 
-    // One instance owns the hooks. A second one started with --settings only
-    // asks the running one to open its settings window; anything else just
-    // leaves.
+    // One instance owns the hooks. --settings is kept for the shortcut that
+    // used to carry it: it opens the window and leaves the hook alone.
     const bool want_settings =
         command_line != nullptr && wcsstr(command_line, L"--settings") != nullptr;
-    g_show_settings = RegisterWindowMessageW(L"LiyanaSekaraShowSettings");
+    g_reload_config = RegisterWindowMessageW(L"LiyanaSekaraReloadConfig");
     HANDLE single = CreateMutexW(nullptr, TRUE, L"LiyanaSekaraHookHost");
     if (single == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
-        if (want_settings) {
-            PostMessageW(HWND_BROADCAST, g_show_settings, 0, 0);
-        } else {
-            Log(L"another hook host is already running");
-        }
+        Log(L"another hook host is already running");
         return 0;
     }
 
@@ -1334,7 +1353,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
         SetTimer(g_pump, kUpdateTimer, kUpdateCheckDelayMs, nullptr);
     }
     if (want_settings) {
-        liyanasekara::settings::Show();
+        LaunchSettings();
     }
 
     Log(L"hook ready abi=%u version=%S allow_injected=%d verbose=%d",
@@ -1343,9 +1362,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
 
     MSG message{};
     while (GetMessageW(&message, nullptr, 0, 0) > 0) {
-        if (liyanasekara::settings::HandleMessage(&message)) {
-            continue;
-        }
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }

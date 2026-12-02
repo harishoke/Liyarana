@@ -4,20 +4,18 @@
 ; Everything it installs is staged in dist\ by that workflow: the hook host, the
 ; brand icon, and the script that writes the language-list entry.
 ;
-; The keyboard identity is a named layout, KLID b000045b, not a TSF text service.
-; The installer writes the layout's HKLM entry and enable-input.ps1 puts that one
-; layout in the user's language list, so the switcher shows exactly one Sinhala
-; keyboard. An earlier version registered a text service instead, and a text
-; service is itself an input method: the language could carry the service AND a
-; layout, which is the extra "Sinhala" keyboard in the switcher. A service DLL is
-; also mapped into every application that hosted it, so replacing it asked the
-; user to close everything running. Nothing of that remains: the DLL is not
-; shipped, and an install unregisters and deletes the copy an older version left.
+; The keyboard identity is Windows' own Sinhala layout, KLID 0000045b, which
+; enable-input.ps1 puts in the user's language list behind a per-user substitute
+; that maps it to the US keys the hook expects. Nothing is invented, so nothing
+; can duplicate: an earlier version registered a TSF text service and defined a
+; layout of its own named "LiyanaSekara", and both are input methods in their
+; own right - which is exactly how a language ends up offering a second keyboard.
+; The installer sweeps both leftovers: it unregisters and deletes the old service
+; DLL, and removes the retired layout's HKLM entry.
 ;
-; The installer runs elevated because two things sit outside the user's profile:
-; the install folder and the layout's HKLM entry. The language list is per-user,
-; so it is left to enable-input.ps1, which runs as the installing user and keeps
-; its own backup.
+; The installer runs elevated because the install folder sits outside the user's
+; profile. The language list is per-user, so it is left to enable-input.ps1,
+; which runs as the installing user and keeps its own backup.
 ;
 ; One icon file next to the executable is deliberate: the hook reads it for the
 ; tray.
@@ -106,6 +104,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#DistDir}\liyanasekara-hook.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#DistDir}\liyanasekara-settings.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\liyanasekara.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#DistDir}\enable-input.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -113,7 +112,7 @@ Source: "{#DistDir}\enable-input.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; The executables carry no embedded icon (the toolchain here has no rc.exe),
 ; so every shortcut points its icon at the brand file beside them.
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\liyanasekara.ico"
-Name: "{group}\LiyanaSekara Settings"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--settings"; IconFilename: "{app}\liyanasekara.ico"
+Name: "{group}\LiyanaSekara Settings"; Filename: "{app}\liyanasekara-settings.exe"; IconFilename: "{app}\liyanasekara.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; IconFilename: "{app}\liyanasekara.ico"
 Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup; IconFilename: "{app}\liyanasekara.ico"

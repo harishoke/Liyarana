@@ -40,7 +40,7 @@ mkdir -p build
     /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 \
     /Fo:build/ /Fd:build/ \
     "/Fe:build/$OUT.exe" \
-    hook.cpp updater.cpp settings.cpp config.cpp \
+    hook.cpp updater.cpp config.cpp \
     /link "$REPO_WIN/target/$TRIPLE/release/sinhala_engine.lib" \
     user32.lib kernel32.lib gdi32.lib ole32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib \
     winhttp.lib comctl32.lib advapi32.lib synchronization.lib /SUBSYSTEM:WINDOWS

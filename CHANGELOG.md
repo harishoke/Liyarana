@@ -3,6 +3,26 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## 0.5.0 - 2026-12-02
+
+- The settings window is new, and it is a separate program: Slint draws it and
+  the tray host launches it, so the keyboard hook never waits on a window. One
+  window, five pages: General, Keymap, Updates, About and License. Every control
+  is drawn for this app rather than borrowed from a widget kit, which is what
+  keeps the window small and the spacing right on a high-DPI screen.
+- The Keymap page reads the engine's own tables, so what it shows cannot drift
+  from what typing does: vowels, consonants, vowel signs, marks and joiners,
+  each with the key that types it.
+- The theme is a setting now - follow the system, light, or dark - and the whole
+  window follows it the moment it is chosen. The tray menu follows the same
+  choice.
+- Settings changes apply immediately: the window writes the registry the host
+  already reads and announces the change, and the host re-reads it, switches the
+  engine's mode if it moved, and repaints the tray. No restart, and no shared
+  state between the two processes.
+- Turning "Start LiyanaSekara when I sign in" on or off in the window writes the
+  same Run entry the host checks, so the state shown is the state Windows has.
+
 ## 0.4.9 - 2026-12-01
 
 - Fixed: the extra "Sinhala" keyboards in the language switcher are gone for

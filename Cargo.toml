@@ -6,10 +6,11 @@ members = [
     "core/crates/sinhala-engine",
     "core/crates/sinhala-cli",
     "core/crates/sinhala-fixture",
+    "settings",
 ]
 
 [workspace.package]
-version = "0.4.9"
+version = "0.5.0"
 edition = "2021"
 rust-version = "1.75"
 license = "MIT OR Apache-2.0"
