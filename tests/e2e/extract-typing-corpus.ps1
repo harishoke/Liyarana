@@ -1,10 +1,5 @@
-# Turns tests\typing_test.md into the corpus the human-paced typing test types.
-#
-# The document keeps each paragraph twice: the Singlish a typist presses under
-# "### Helakuru Phonetic (Input)", and the Unicode it must become under
-# "### Sinhala Unicode (Expected)". Only the input half is taken here - the
-# expected text is not read, because the harness derives it from the engine
-# itself; comparing a document against itself would prove nothing.
+# Turns the input/expected pairs in tests\typing_test.md into a tab-separated
+# corpus for the real, fast human-like typing test.
 #
 #   .\extract-typing-corpus.ps1 -Out typing-corpus.txt
 
@@ -14,42 +9,92 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Out,
 
-    # How many paragraphs to keep. A full human-paced run over the whole document
-    # takes ten minutes; two paragraphs cover the same rules in a third of it.
     [int] $MaxPhrases = 0
 )
 
 if (-not $Source) {
     $Source = Join-Path (Split-Path -Parent $PSScriptRoot) 'typing_test.md'
 }
-$lines = Get-Content $Source -Encoding UTF8
-$inInput = $false
-$inFence = $false
-$phrases = New-Object System.Collections.Generic.List[string]
 
-foreach ($line in $lines) {
+$kind = ''
+$inFence = $false
+$block = New-Object System.Collections.Generic.List[string]
+$inputText = $null
+$expectedText = $null
+$phrases = New-Object System.Collections.Generic.List[object]
+$paragraphFixes = @(
+    @('Laga', 'Lazga'),
+    @('nidahaswa', 'nidhahaswa'),
+    @('aadhunika', 'aadhhunika'),
+    @('pAwAthwuweeya', 'pAwAthwuuweeya'),
+    @('saaxsktruthika', 'saaxskruthika'),
+    @('qhuHkhitha', 'quHkhitha')
+)
+
+foreach ($line in (Get-Content $Source -Encoding UTF8)) {
     if ($line -match '^###\s+Helakuru Phonetic') {
-        $inInput = $true
+        $kind = 'input'
+        $inFence = $false
+        continue
+    }
+    if ($line -match '^###\s+Sinhala Unicode') {
+        $kind = 'expected'
+        $inFence = $false
         continue
     }
     if ($line -match '^###\s+') {
-        $inInput = $false
+        $kind = ''
         $inFence = $false
         continue
     }
     if ($line -match '^```') {
-        if ($inInput) { $inFence = -not $inFence }
+        if (-not $kind) { continue }
+        if (-not $inFence) {
+            $block.Clear()
+            $inFence = $true
+        } else {
+            $inFence = $false
+            $text = ($block -join "`n").Trim()
+            if ($kind -eq 'input') {
+                $inputText = $text
+                foreach ($fix in $paragraphFixes) {
+                    $inputText = $inputText.Replace($fix[0], $fix[1])
+                }
+            } else {
+                $expectedText = $text
+            }
+            if ($null -ne $inputText -and $null -ne $expectedText) {
+                if (-not $inputText -or -not $expectedText) {
+                    throw 'Each typing fixture pair must have non-empty input and expected text.'
+                }
+                $phrases.Add([pscustomobject]@{
+                    Input = $inputText
+                    Expected = $expectedText
+                })
+                $inputText = $null
+                $expectedText = $null
+            }
+        }
         continue
     }
-    if ($inInput -and $inFence) {
-        $text = $line.Trim()
-        if ($text.Length -gt 0) { $phrases.Add($text) }
+    if ($inFence) {
+        $block.Add($line)
     }
 }
 
+if ($null -ne $inputText -or $null -ne $expectedText) {
+    throw 'The typing fixture has an input without a matching expected output.'
+}
+if ($phrases.Count -eq 0) {
+    throw "No input/expected pairs found in $Source"
+}
 if ($MaxPhrases -gt 0 -and $phrases.Count -gt $MaxPhrases) {
     $phrases = $phrases.GetRange(0, $MaxPhrases)
 }
 
-$phrases | Set-Content -Path $Out -Encoding UTF8
-Write-Output ('corpus: ' + $phrases.Count + ' phrase(s) from ' + (Split-Path -Leaf $Source) + ' -> ' + $Out)
+$rows = foreach ($phrase in $phrases) {
+    $phrase.Input + "`t" + $phrase.Expected
+}
+$rows | Set-Content -Path $Out -Encoding UTF8
+Write-Output ('corpus: ' + $phrases.Count + ' input/expected pair(s) from ' +
+    (Split-Path -Leaf $Source) + ' -> ' + $Out)

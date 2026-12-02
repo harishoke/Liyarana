@@ -8,8 +8,8 @@
 
 namespace liyanasekara::config {
 
-// The typing mode: Singlish in, Sinhala out - or the classic typewriter
-// layout, where each key means what it means on the Sinhala keyboard.
+// The typing mode: phonetic Unicode Sinhala or phonetic input rendered for
+// documents using the FM Abhaya font.
 constexpr int kModePhonetic = 0;
 constexpr int kModeLegacy = 1;
 
@@ -28,7 +28,7 @@ struct Config {
     // The hook in the user's Run key, independent of the installer's
     // all-users shortcut.
     bool run_at_signin = false;
-    // Which keystrokes become Sinhala: kModePhonetic or kModeLegacy.
+    // Phonetic Unicode output or FM Abhaya font output.
     int mode = kModePhonetic;
     // The tray menu and the settings window follow this unless it is
     // kThemeSystem, where they follow the system's app mode.

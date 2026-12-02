@@ -3,6 +3,19 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## 0.5.2 - 2026-12-02
+
+- Fixed: FM Abhaya mode now uses phonetic input and renders the output with the
+  font's legacy code points instead of bypassing the engine through Windows'
+  physical Sinhala typewriter layout.
+- Fixed: the Windows typing test now compares real hook output with the
+  checked-in input/expected pairs, including the fixture's documented
+  paragraph corrections. It types uppercase letters with Shift and exercises
+  fast human-like timing, word breaks, and corrected mistakes.
+- Removed: the unused TSF service build and installer staging. The installer
+  still removes TSF registrations from older versions and leaves exactly one
+  stock Sinhala keyboard entry.
+
 ## 0.5.1 - 2026-12-02
 
 - Fixed: the last "extra Sinhala keyboard" in the Win+Space switcher. The

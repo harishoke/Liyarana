@@ -22,52 +22,6 @@ jobs:
       - run: cargo clippy --workspace --exclude liyanasekara-settings --all-targets -- -D warnings
       - run: cargo test --workspace --exclude liyanasekara-settings
 
-  shim:
-    needs: engine
-    runs-on: windows-2022
-    strategy:
-      matrix:
-        include:
-          - triple: x86_64-pc-windows-msvc
-            dll: tip_x64
-            arch: x64
-          - triple: i686-pc-windows-msvc
-            dll: tip_x86
-            arch: x86
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.triple }}
-      - name: Build engine
-        run: cargo build --release -p sinhala-engine --target ${{ matrix.triple }}
-      # The shim is built with the same cl command platform/windows/tsf/build.sh
-      # uses locally, so CI and a developer's build differ only in where the SDK
-      # comes from. cmake is deliberately not involved: it has to discover a
-      # generator and a toolset on the runner, which is one more thing that can
-      # be configured differently from the machine the code was written on.
-      - name: Build shim and run the ABI smoke test
-        # vcvarsall supplies the SDK the image ships with and sets cl up for the
-        # architecture of the staticlib. cl alone defaults to x64 and then
-        # refuses the i686 lib with "library machine type 'x86' conflicts with
-        # target machine type 'x64'". The staticlib carries the Rust standard
-        # library, whose imports are not /DEFAULTLIB'd, so they are named on the
-        # link line.
-        shell: cmd
-        run: |
-          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
-          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
-          call "%VCVARS%" ${{ matrix.arch }}
-          if not exist build mkdir build
-          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 /Fo:build\ /Fd:build\ /LD /Fe:build\${{ matrix.dll }}.dll platform\windows\tsf\src\dllmain.cpp platform\windows\tsf\src\text_service.cpp platform\windows\tsf\src\log.cpp platform\windows\tsf\src\tsf.def /link target\${{ matrix.triple }}\release\sinhala_engine.lib uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
-          cl /nologo /EHsc /std:c++20 /MT /I platform\windows\tsf\src platform\windows\tsf\test\abi_smoke.cpp target\${{ matrix.triple }}\release\sinhala_engine.lib /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib /SUBSYSTEM:CONSOLE /Fe:abi_smoke.exe || exit /b 1
-          abi_smoke.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.dll }}
-          path: build/${{ matrix.dll }}.dll
-          if-no-files-found: error
-
   hook:
     needs: engine
     # The input path users actually get today: a keyboard hook host linking the
@@ -114,15 +68,19 @@ jobs:
           updater_test.exe || exit /b 1
       - name: Build the typing end-to-end test
         # The whole chain at once: SendInput keystrokes into a real EDIT control
-        # of the test's own, through the running hook, compared against what the
-        # engine says each phrase should be. It needs a desktop to focus, which
+        # of the test's own, through the running hook, compared against the
+        # checked-in fixture output. It needs a desktop to focus, which
         # is why it lives on the Windows runner and not with the engine tests.
         shell: cmd
         run: |
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64
-          cl /nologo /EHsc /std:c++20 /MT /W4 /I platform\windows\tsf\src platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+          cl /nologo /EHsc /std:c++20 /MT /W4 platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+
+      - name: Extract the typing corpus
+        shell: pwsh
+        run: ./tests/e2e/extract-typing-corpus.ps1 -Out typing-corpus.txt -MaxPhrases 2
 
       - name: Run the typing end-to-end test
         # The host leaves injected keys alone unless it is told this is a test,
@@ -134,7 +92,7 @@ jobs:
           $host_ = Start-Process '.\liyanasekara-hook.exe' -PassThru
           Start-Sleep -Seconds 3
           try {
-            & '.\typing_e2e.exe'
+            & '.\typing_e2e.exe' --human '.\typing-corpus.txt'
             if ($LASTEXITCODE -ne 0) { throw "typing_e2e exited $LASTEXITCODE" }
           } finally {
             Stop-Process -Id $host_.Id -Force -ErrorAction SilentlyContinue
@@ -176,7 +134,7 @@ jobs:
     # The setup is compiled on every push so a broken installer script fails here
     # rather than at the moment a release is attempted. It is not published: the
     # release workflow does that on a tag.
-    needs: [hook, shim]
+    needs: hook
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -184,10 +142,6 @@ jobs:
         with:
           name: liyanasekara-hook
           path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: tip_x64
-          path: tip
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
@@ -196,7 +150,6 @@ jobs:
       - name: Stage
         shell: pwsh
         run: |
-          Copy-Item 'tip\tip_x64.dll' 'dist\tip_x64.dll'
           Copy-Item 'target\x86_64-pc-windows-msvc\release\liyanasekara-settings.exe' 'dist\'
           Copy-Item 'platform\windows\tsf\enable-input.ps1' 'dist\'
           Get-ChildItem dist | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }

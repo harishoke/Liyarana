@@ -61,20 +61,9 @@ jobs:
           call "%VCVARS%" x64 || exit /b 1
           cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp platform\windows\hook\updater.cpp platform\windows\hook\config.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib gdi32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib winhttp.lib comctl32.lib advapi32.lib synchronization.lib /SUBSYSTEM:WINDOWS || exit /b 1
 
-      - name: Build text service
-        shell: cmd
-        run: |
-          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
-          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
-          call "%VCVARS%" x64 || exit /b 1
-          if not exist build mkdir build
-          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 /Fo:build\ /Fd:build\ /LD /Fe:build\tip_x64.dll platform\windows\tsf\src\dllmain.cpp platform\windows\tsf\src\text_service.cpp platform\windows\tsf\src\log.cpp platform\windows\tsf\src\tsf.def /link target\x86_64-pc-windows-msvc\release\sinhala_engine.lib uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
-
-      # The installer reads everything from one flat folder: the hook, its icon
-      # and the script that writes the language list. The text service DLL is
-      # still compiled above, so the TSF sources stay honest, but it is not
-      # shipped: a registered text service is itself an input method, and it
-      # is one of the ways a language ends up with a second keyboard.
+      # The installer reads the hook, settings window, icon, and the script
+      # that writes the language list. The old TSF implementation is not built
+      # or shipped; its registration is removed only to clean up upgrades.
       - name: Stage
         shell: pwsh
         run: |
@@ -114,7 +103,7 @@ jobs:
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64 || exit /b 1
-          cl /nologo /EHsc /std:c++20 /MT /W4 /I platform\windows\tsf\src platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+          cl /nologo /EHsc /std:c++20 /MT /W4 platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
 
       # Before anything is published: run the setup that is about to be attached,
       # silently, and check the machine it leaves behind - the files, the one
@@ -176,8 +165,7 @@ jobs:
             "Sinhala; choose English and it is plain English again. Ctrl+Alt+L or a",
             "double tap of Shift switches for a single word.",
             "",
-            "The installer asks for elevation, because it registers the keyboard and",
-            "writes to Program Files."
+            "The installer asks for elevation to install in Program Files."
           ) -join "`n"
           $notes = $null
           if (Test-Path CHANGELOG.md) {
@@ -206,8 +194,7 @@ jobs:
               "choose English and it is plain English again. Ctrl+Alt+L or a double tap of",
               "Shift switches for a single word.",
               "",
-              "The installer asks for elevation, because it registers the keyboard and",
-              "writes to Program Files."
+              "The installer asks for elevation to install in Program Files."
             ) -join "`n"
           }
           $notes | Set-Content -Path release-notes.md -Encoding utf8

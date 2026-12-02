@@ -9,7 +9,7 @@
 #include <new>
 #include <vector>
 
-#include "../tsf/src/engine_ffi.h"
+#include "../shared/engine_ffi.h"
 
 namespace liyanasekara::updater {
 namespace {

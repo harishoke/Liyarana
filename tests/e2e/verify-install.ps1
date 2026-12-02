@@ -36,8 +36,8 @@ param(
     [string] $TypingExe = '',
 
     # The Singlish corpus to type, from tests\typing_test.md through
-    # tests\e2e\extract-typing-corpus.ps1. Given, the typing run paces itself
-    # like a person and types this instead of the harness's built-in phrases.
+    # tests\e2e\extract-typing-corpus.ps1. Given, the typing run uses fast
+    # human-like pacing and types it instead of the built-in phrases.
     [string] $TypingCorpus = '',
 
     # registrar.exe from platform\windows\registrar. Given, the run also prints
@@ -298,7 +298,7 @@ if ($TypingExe) {
         if ($TypingCorpus -and (Test-Path $TypingCorpus)) {
             $corpusPath = (Resolve-Path $TypingCorpus).Path
             $corpusLines = @(Get-Content $corpusPath -Encoding UTF8 | Where-Object { $_.Trim().Length -gt 0 })
-            Step ('  corpus: ' + $corpusLines.Count + ' phrase(s), ' + (($corpusLines | ForEach-Object { $_.Length } | Measure-Object -Sum).Sum) + ' characters, typed at human pace')
+            Step ('  corpus: ' + $corpusLines.Count + ' phrase(s), ' + (($corpusLines | ForEach-Object { $_.Length } | Measure-Object -Sum).Sum) + ' characters, typed with fast human-like pacing')
             $typingArgs = @('--human', $corpusPath)
         } elseif ($TypingCorpus) {
             Step ('  corpus missing: ' + $TypingCorpus)

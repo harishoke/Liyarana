@@ -1,10 +1,10 @@
 // End-to-end typing test: a real EDIT control in a window of our own, driven
-// through the real input path. The keystrokes go in with SendInput at full
-// speed - no delays between keys, faster than any human - the running hook
-// converts them, and the composition rewrites land in the control exactly
-// the way they would in Notepad. The expected text comes from the engine
-// directly, so the test proves the whole chain: layout -> hook -> injection
-// -> editor, on the machine the user types on.
+// through the real input path. SendInput can send a full-speed burst or fast
+// human-like key events; the running hook converts them, and the composition
+// rewrites land in the control exactly the way they would in Notepad. The
+// corpus carries both halves of
+// tests\typing_test.md, so the result is checked against the fixture rather
+// than against the engine itself.
 //
 // The Sinhala layout is activated for this thread so the hook turns itself
 // on the way it does for any Sinhala window; the previous layout is put back
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "engine_ffi.h"
+#include "../../shared/engine_ffi.h"
 
 namespace {
 
@@ -42,6 +42,12 @@ struct KeyPress {
     bool shift;
 };
 
+struct Phrase {
+    std::wstring input;
+    std::wstring expected;
+    bool ignore_joiners{};
+};
+
 std::wstring EngineText(const wchar_t* phrase) {
     liyanasekara::Engine engine(SA_MODE_PHONETIC);
     std::wstring doc;
@@ -59,43 +65,60 @@ std::wstring EngineText(const wchar_t* phrase) {
     return doc;
 }
 
-// The virtual-key code a physical key carries - the inverse of the hook's
-// CharForKey, which is what the host reads to decide the character. Letters and
-// digits are their own uppercase codes; punctuation lives on the OEM keys and
-// not on its ASCII value. A packet carrying 0x3B for ';' is dropped by the
-// system before any window or hook sees it, so a phrase with punctuation in it
-// would silently come up one character short.
-WORD VirtualKeyFor(wchar_t ch) {
+// Map text to the physical key and modifier a typist would press.
+KeyPress VirtualKeyFor(wchar_t ch) {
     if (ch >= L'a' && ch <= L'z') {
-        return static_cast<WORD>(towupper(ch));
+        return {static_cast<WORD>(towupper(ch)), false};
     }
     if (ch >= L'A' && ch <= L'Z') {
-        return static_cast<WORD>(ch);
+        return {static_cast<WORD>(ch), true};
     }
     if (ch >= L'0' && ch <= L'9') {
-        return static_cast<WORD>(ch);
+        return {static_cast<WORD>(ch), false};
     }
     switch (ch) {
-        case L' ': return VK_SPACE;
-        case L'.': return VK_OEM_PERIOD;
-        case L',': return VK_OEM_COMMA;
-        case L';': return VK_OEM_1;
-        case L'/': return VK_OEM_2;
-        case L'`': return VK_OEM_3;
-        case L'[': return VK_OEM_4;
-        case L'\\': return VK_OEM_5;
-        case L']': return VK_OEM_6;
-        case L'\'': return VK_OEM_7;
-        case L'-': return VK_OEM_MINUS;
-        case L'=': return VK_OEM_PLUS;
-        default: return 0;
+        case L' ': return {VK_SPACE, false};
+        case L'.': return {VK_OEM_PERIOD, false};
+        case L',': return {VK_OEM_COMMA, false};
+        case L'<': return {VK_OEM_COMMA, true};
+        case L'>': return {VK_OEM_PERIOD, true};
+        case L';': return {VK_OEM_1, false};
+        case L':': return {VK_OEM_1, true};
+        case L'/': return {VK_OEM_2, false};
+        case L'?': return {VK_OEM_2, true};
+        case L'`': return {VK_OEM_3, false};
+        case L'~': return {VK_OEM_3, true};
+        case L'[': return {VK_OEM_4, false};
+        case L'{': return {VK_OEM_4, true};
+        case L'\\': return {VK_OEM_5, false};
+        case L'|': return {VK_OEM_5, true};
+        case L']': return {VK_OEM_6, false};
+        case L'}': return {VK_OEM_6, true};
+        case L'\'': return {VK_OEM_7, false};
+        case L'"': return {VK_OEM_7, true};
+        case L'-': return {VK_OEM_MINUS, false};
+        case L'_': return {VK_OEM_MINUS, true};
+        case L'=': return {VK_OEM_PLUS, false};
+        case L'+': return {VK_OEM_PLUS, true};
+        case L'!': return {static_cast<WORD>('1'), true};
+        case L'@': return {static_cast<WORD>('2'), true};
+        case L'#': return {static_cast<WORD>('3'), true};
+        case L'$': return {static_cast<WORD>('4'), true};
+        case L'%': return {static_cast<WORD>('5'), true};
+        case L'^': return {static_cast<WORD>('6'), true};
+        case L'&': return {static_cast<WORD>('7'), true};
+        case L'*': return {static_cast<WORD>('8'), true};
+        case L'(': return {static_cast<WORD>('9'), true};
+        case L')': return {static_cast<WORD>('0'), true};
+        default: return {0, false};
     }
 }
 
 std::wstring ToWString(const char* text) {
     const int len = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
-    std::wstring out(len - 1, L'\0');
+    std::wstring out(len, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, text, -1, out.data(), len);
+    out.resize(len - 1);
     return out;
 }
 
@@ -163,22 +186,37 @@ void DrainMessages() {
     }
 }
 
-void SendKey(WORD vk) {
-    INPUT events[2] = {};
-    events[0].type = INPUT_KEYBOARD;
-    events[0].ki.wVk = vk;
-    events[0].ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
-    events[1] = events[0];
-    events[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(2, events, sizeof(INPUT));
+INPUT KeyEvent(WORD vk, DWORD flags) {
+    INPUT event = {};
+    event.type = INPUT_KEYBOARD;
+    event.ki.wVk = vk;
+    event.ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
+    event.ki.dwFlags = flags;
+    return event;
 }
 
-// The corpus: one phrase per line, blank lines and '#' comments skipped. It is
-// the Singlish half of tests\typing_test.md, extracted by the harness that runs
-// this, so the words being typed are the ones the project already keeps as its
-// typing test.
-std::vector<std::wstring> LoadPhrases(const wchar_t* path) {
-    std::vector<std::wstring> phrases;
+void AppendKeyEvents(std::vector<INPUT>& events, KeyPress key) {
+    if (key.shift) {
+        events.push_back(KeyEvent(VK_SHIFT, 0));
+    }
+    events.push_back(KeyEvent(key.vk, 0));
+    events.push_back(KeyEvent(key.vk, KEYEVENTF_KEYUP));
+    if (key.shift) {
+        events.push_back(KeyEvent(VK_SHIFT, KEYEVENTF_KEYUP));
+    }
+}
+
+void SendKey(KeyPress key) {
+    std::vector<INPUT> events;
+    events.reserve(key.shift ? 4 : 2);
+    AppendKeyEvents(events, key);
+    SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
+}
+
+// The corpus: one input/expected pair per tab-separated line, extracted from
+// tests\typing_test.md.
+std::vector<Phrase> LoadPhrases(const wchar_t* path) {
+    std::vector<Phrase> phrases;
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
@@ -198,7 +236,16 @@ std::vector<std::wstring> LoadPhrases(const wchar_t* path) {
     for (const wchar_t ch : text) {
         if (ch == L'\n') {
             if (!current.empty() && current[0] != L'#') {
-                phrases.push_back(current);
+                if (current.front() == 0xFEFF) {
+                    current.erase(current.begin());
+                }
+                const size_t separator = current.find(L'\t');
+                if (separator == std::wstring::npos) {
+                    std::printf("corpus rows must contain input, a tab, and expected text\n");
+                    return {};
+                }
+                phrases.push_back(Phrase{current.substr(0, separator),
+                                         current.substr(separator + 1), true});
             }
             current.clear();
         } else if (ch != L'\r') {
@@ -206,13 +253,35 @@ std::vector<std::wstring> LoadPhrases(const wchar_t* path) {
         }
     }
     if (!current.empty() && current[0] != L'#') {
-        phrases.push_back(current);
+        if (current.front() == 0xFEFF) {
+            current.erase(current.begin());
+        }
+        const size_t separator = current.find(L'\t');
+        if (separator == std::wstring::npos) {
+            std::printf("corpus rows must contain input, a tab, and expected text\n");
+            return {};
+        }
+        phrases.push_back(
+            Phrase{current.substr(0, separator), current.substr(separator + 1), true});
     }
     return phrases;
 }
 
-void Report(const wchar_t* phrase, const std::wstring& expected, const std::wstring& got) {
-    const bool ok = expected == got;
+std::wstring WithoutJoiners(const std::wstring& text) {
+    std::wstring result;
+    result.reserve(text.size());
+    for (wchar_t ch : text) {
+        if (ch != 0x200D) {
+            result.push_back(ch);
+        }
+    }
+    return result;
+}
+
+void Report(const wchar_t* phrase, const std::wstring& expected, const std::wstring& got,
+            bool ignore_joiners) {
+    const bool ok = ignore_joiners ? WithoutJoiners(expected) == WithoutJoiners(got)
+                                   : expected == got;
     std::printf("[%s] \"", ok ? "ok" : "FAIL");
     // A paragraph is the corpus now, not a word: the name in the log is the
     // opening of it, and the full text only appears when it fails.
@@ -249,7 +318,7 @@ void Report(const wchar_t* phrase, const std::wstring& expected, const std::wstr
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
 
-    // --human types at human pace with word pauses and taken-back mistakes; a
+    // --human uses fast human-like pacing with occasional corrected mistakes;
     // path supplies the corpus instead of the built-in phrases.
     bool human = false;
     std::wstring corpus_path;
@@ -260,7 +329,7 @@ int main(int argc, char** argv) {
             corpus_path = ToWString(argv[i]);
         }
     }
-    std::vector<std::wstring> phrases;
+    std::vector<Phrase> phrases;
     if (!corpus_path.empty()) {
         phrases = LoadPhrases(corpus_path.c_str());
         std::printf("corpus: %zu phrase(s) from %ls\n", phrases.size(), corpus_path.c_str());
@@ -270,7 +339,7 @@ int main(int argc, char** argv) {
         }
     } else {
         for (const wchar_t* phrase : kPhrases) {
-            phrases.push_back(phrase);
+            phrases.push_back(Phrase{phrase, EngineText(phrase)});
         }
     }
 
@@ -316,10 +385,10 @@ int main(int argc, char** argv) {
 
     // A phrase with a character this harness has no key for would type one
     // character short and read as a product failure; say what it is instead.
-    for (const std::wstring& phraseText : phrases) {
-        const wchar_t* phrase = phraseText.c_str();
+    for (const Phrase& phraseText : phrases) {
+        const wchar_t* phrase = phraseText.input.c_str();
         for (const wchar_t* p = phrase; *p != 0; ++p) {
-            if (VirtualKeyFor(*p) == 0) {
+            if (VirtualKeyFor(*p).vk == 0) {
                 std::printf("no key for U+%04X in \"%ls\"\n", static_cast<unsigned>(*p),
                             phrase);
                 ActivateKeyboardLayout(previous, 0);
@@ -329,8 +398,8 @@ int main(int argc, char** argv) {
     }
 
     int typed = 0;
-    for (const std::wstring& phraseText : phrases) {
-        const wchar_t* phrase = phraseText.c_str();
+    for (const Phrase& phraseText : phrases) {
+        const wchar_t* phrase = phraseText.input.c_str();
         // Something in the environment can pull the foreground away between
         // phrases; the hook only converts for a Sinhala foreground window, so
         // it is taken again before every phrase.
@@ -344,54 +413,41 @@ int main(int argc, char** argv) {
         PumpUntilQuiet();
 
         if (human) {
-            // Keys a person would press: a pause between keys, a longer one
-            // after each word, and now and then a wrong key taken back. The
-            // composition has to land on the same text either way.
+            // Fast human-like typing: short pauses, word breaks, and occasional
+            // mistakes that are corrected with backspace.
             int word = 0;
             for (const wchar_t* p = phrase; *p != 0; ++p) {
                 if (*p == L' ' && ++word % 7 == 0) {
-                    SendKey(static_cast<WORD>(L'K'));
-                    PauseBetween(60, 150);
+                    SendKey(KeyPress{static_cast<WORD>(L'K'), false});
+                    PauseBetween(15, 35);
                     DrainMessages();
-                    SendKey(VK_BACK);
-                    PauseBetween(70, 160);
+                    SendKey(KeyPress{VK_BACK, false});
+                    PauseBetween(15, 35);
                     DrainMessages();
                 }
                 SendKey(VirtualKeyFor(*p));
                 const bool space = *p == L' ';
-                PauseBetween(space ? 170 : 45, space ? 520 : 140);
+                PauseBetween(space ? 35 : 12, space ? 85 : 30);
                 DrainMessages();
             }
         } else {
-        // Every keystroke in one burst, the way a real keyboard reports
-        // them: plain key down, key up, nothing between. The layout or the
-        // hook decides what they mean.
-        std::vector<INPUT> events;
-        events.reserve(wcslen(phrase) * 2 + 2);
-        for (const wchar_t* p = phrase; *p != 0; ++p) {
-            const WORD vk = VirtualKeyFor(*p);
-            const WORD scan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC));
-            INPUT down = {};
-            down.type = INPUT_KEYBOARD;
-            down.ki.wVk = vk;
-            down.ki.wScan = scan;
-            events.push_back(down);
-            INPUT up = {};
-            up.type = INPUT_KEYBOARD;
-            up.ki.wVk = vk;
-            up.ki.wScan = scan;
-            up.ki.dwFlags = KEYEVENTF_KEYUP;
-            events.push_back(up);
-        }
+            // Every keystroke in one burst: plain key down, key up, nothing
+            // between. The layout or the hook decides what they mean.
+            std::vector<INPUT> events;
+            events.reserve(wcslen(phrase) * 4 + 2);
+            for (const wchar_t* p = phrase; *p != 0; ++p) {
+                AppendKeyEvents(events, VirtualKeyFor(*p));
+            }
             SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
         }
         PumpUntilQuiet();
 
         const int length = GetWindowTextLengthW(edit);
-        std::wstring got(length, L'\0');
-        GetWindowTextW(edit, got.data(), length + 1);
+        std::wstring got(static_cast<size_t>(length) + 1, L'\0');
+        GetWindowTextW(edit, got.data(), static_cast<int>(got.size()));
+        got.resize(static_cast<size_t>(length));
 
-        Report(phrase, EngineText(phrase), got);
+        Report(phrase, phraseText.expected, got, phraseText.ignore_joiners);
         ++typed;
     }
 

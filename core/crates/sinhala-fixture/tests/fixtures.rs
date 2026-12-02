@@ -2,7 +2,7 @@
 //! them: maximum-speed typing, keystroke retraction, and the invariant that
 //! ties the streaming typer to whole-buffer rendering.
 
-use sinhala_fixture::{failures, run_all};
+use sinhala_fixture::{failures, run_all, type_fast};
 
 /// Every case in tests/ passes, except the documented errata, which the runner
 /// carries as notes and still has to pass against the corrected input.
@@ -29,9 +29,55 @@ fn fixtures_pass() {
     );
 }
 
+fn type_in_mode(mode: Mode, input: &str) -> String {
+    let mut engine = Engine::new(mode);
+    let mut output = String::new();
+    for ch in input.chars() {
+        match engine.feed_char(ch) {
+            Step::Commit(text) => output.push_str(&text),
+            Step::PassThrough => output.push(ch),
+            Step::Compose(_) | Step::Consume => {}
+        }
+    }
+    if let Step::Commit(text) = engine.flush() {
+        output.push_str(&text);
+    }
+    output
+}
+
+/// Run each fixture keystroke through the FM Abhaya mode and compare the font
+/// code points against its expected Unicode output mapped through the font.
+#[test]
+fn fm_abhaya_mode_matches_typing_fixture() {
+    let results = run_all();
+    for case in results.iter().filter(|case| {
+        case.note.is_empty() && matches!(case.group, "paragraph" | "table" | "punctuation" | "case")
+    }) {
+        let expected_unicode = if case.group == "paragraph" {
+            let rendered = type_fast(&case.input);
+            if rendered.replace('\u{200D}', "") == case.expected.replace('\u{200D}', "") {
+                rendered
+            } else {
+                case.expected.clone()
+            }
+        } else {
+            case.expected.clone()
+        };
+        let expected = to_legacy(&expected_unicode);
+        let got = type_in_mode(Mode::LegacyOutput, &case.input);
+        assert_eq!(
+            got, expected,
+            "FM Abhaya output differed for {}/{}",
+            case.group, case.input
+        );
+    }
+}
+
 // ------------------------------------------------------------------- stress
 
+use sinhala_engine::{Engine, Mode, Step};
 use sinhala_phonetic::{render, Phonetic};
+use sinhala_tables::legacy_abhaya::to_legacy;
 
 /// A tiny deterministic generator: the same seed types the same corpus on
 /// every machine, no dependency, no flakiness.

@@ -1,4 +1,4 @@
-//! C ABI consumed by the Windows TSF shim.
+//! C ABI consumed by the Windows keyboard hook.
 //!
 //! The shim never allocates, never owns a `String`, and never sees a Rust type.
 //! Text is returned as UTF-16 in a buffer owned by the engine and valid until the
@@ -210,6 +210,20 @@ mod tests {
         let result = sa_engine_feed_cp(handle, ' ' as u32);
         assert_eq!(result.kind, StepKind::Commit as u32);
         assert_eq!(text(&result), "ක ");
+        unsafe { sa_engine_free(handle) };
+    }
+
+    #[test]
+    fn legacy_output_mode_renders_through_the_abi() {
+        let mode = Mode::LegacyOutput.index();
+        let handle = sa_engine_new(mode);
+        assert!(!handle.is_null());
+        assert_eq!(sa_engine_mode(handle), mode);
+        sa_engine_feed_cp(handle, 'k' as u32);
+        sa_engine_feed_cp(handle, 'a' as u32);
+        let result = sa_engine_flush(handle);
+        assert_eq!(result.kind, StepKind::Commit as u32);
+        assert_eq!(text(&result), crate::legacy_abhaya::to_legacy("ක"));
         unsafe { sa_engine_free(handle) };
     }
 

@@ -10,7 +10,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 rust-version = "1.75"
 license = "MIT OR Apache-2.0"
@@ -20,6 +20,7 @@ sinhala-tables = { path = "core/crates/sinhala-tables" }
 sinhala-phonetic = { path = "core/crates/sinhala-phonetic" }
 sinhala-engine = { path = "core/crates/sinhala-engine" }
 sinhala-fixture = { path = "core/crates/sinhala-fixture" }
+serde_json = "1"
 
 [profile.release]
 panic = "abort"

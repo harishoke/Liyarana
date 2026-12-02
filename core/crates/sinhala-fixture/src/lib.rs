@@ -259,210 +259,36 @@ fn run_typing_test(results: &mut Vec<Case>) {
 
 // --------------------------------------------------------------------- json
 
-/// A minimal JSON reader - the fixture file is markdown-escaped JSON, and
-/// dragging a serde dependency into the workspace for one file is not worth
-/// it. Handles objects, arrays, strings with \u escapes, numbers, and the
-/// literals.
-#[derive(Debug, Clone)]
-pub enum Json {
-    Null,
-    Bool(bool),
-    Num(f64),
-    Str(String),
-    Arr(Vec<Json>),
-    Obj(Vec<(String, Json)>),
+type Json = serde_json::Value;
+
+fn parse_json(text: &str) -> Result<Json, serde_json::Error> {
+    // The fixture escapes square brackets for Markdown; remove those escapes
+    // before handing the document to a strict JSON parser.
+    let text = text.replace("\\[", "[").replace("\\]", "]");
+    serde_json::from_str(&text)
 }
 
-impl Json {
-    pub fn get(&self, key: &str) -> Option<&Json> {
-        match self {
-            Json::Obj(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
-            _ => None,
-        }
-    }
+fn json_array<'a>(value: Option<&'a Json>, field: &str) -> &'a [Json] {
+    value
+        .and_then(Json::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_else(|| panic!("fixture field '{field}' must be an array"))
+}
 
-    pub fn as_str(&self) -> &str {
-        match self {
-            Json::Str(s) => s,
-            _ => "",
-        }
-    }
-
-    pub fn as_arr(&self) -> &[Json] {
-        match self {
-            Json::Arr(items) => items,
-            _ => &[],
-        }
+fn optional_json_array<'a>(value: Option<&'a Json>, field: &str) -> &'a [Json] {
+    match value {
+        None => &[],
+        Some(value) => value
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_else(|| panic!("fixture field '{field}' must be an array")),
     }
 }
 
-struct JsonReader {
-    chars: Vec<char>,
-    pos: usize,
-}
-
-impl JsonReader {
-    fn new(text: &str) -> Self {
-        // The fixture escapes [ and ] with a backslash for markdown, some of
-        // them twice; drop one backslash wherever one sits directly in front
-        // of a bracket and leave everything else for the JSON reader.
-        let src: Vec<char> = text.chars().collect();
-        let mut chars = Vec::with_capacity(src.len());
-        let mut i = 0;
-        while i < src.len() {
-            let ch = src[i];
-            if ch == '\\' && i + 1 < src.len() && (src[i + 1] == '[' || src[i + 1] == ']') {
-                i += 1;
-                continue;
-            }
-            chars.push(ch);
-            i += 1;
-        }
-        JsonReader { chars, pos: 0 }
-    }
-
-    fn skip_ws(&mut self) {
-        while self.pos < self.chars.len() && self.chars[self.pos].is_whitespace() {
-            self.pos += 1;
-        }
-    }
-
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).copied()
-    }
-
-    fn next(&mut self) -> Option<char> {
-        let ch = self.peek()?;
-        self.pos += 1;
-        Some(ch)
-    }
-
-    fn value(&mut self) -> Json {
-        self.skip_ws();
-        match self.peek() {
-            Some('{') => self.object(),
-            Some('[') => self.array(),
-            Some('"') => Json::Str(self.string()),
-            Some('t') => {
-                self.word("true");
-                Json::Bool(true)
-            }
-            Some('f') => {
-                self.word("false");
-                Json::Bool(false)
-            }
-            Some('n') => {
-                self.word("null");
-                Json::Null
-            }
-            _ => self.number(),
-        }
-    }
-
-    fn word(&mut self, want: &str) {
-        for ch in want.chars() {
-            if self.next() != Some(ch) {
-                break;
-            }
-        }
-    }
-
-    fn object(&mut self) -> Json {
-        let mut fields = Vec::new();
-        self.next(); // {
-        loop {
-            self.skip_ws();
-            match self.peek() {
-                Some('}') => {
-                    self.next();
-                    break;
-                }
-                Some('"') => {
-                    let key = self.string();
-                    self.skip_ws();
-                    self.next(); // :
-                    let value = self.value();
-                    fields.push((key, value));
-                    self.skip_ws();
-                    if self.peek() == Some(',') {
-                        self.next();
-                    }
-                }
-                _ => break,
-            }
-        }
-        Json::Obj(fields)
-    }
-
-    fn array(&mut self) -> Json {
-        let mut items = Vec::new();
-        self.next(); // [
-        loop {
-            self.skip_ws();
-            match self.peek() {
-                Some(']') => {
-                    self.next();
-                    break;
-                }
-                _ => {
-                    items.push(self.value());
-                    self.skip_ws();
-                    if self.peek() == Some(',') {
-                        self.next();
-                    }
-                }
-            }
-        }
-        Json::Arr(items)
-    }
-
-    fn string(&mut self) -> String {
-        let mut out = String::new();
-        self.next(); // opening quote
-        while let Some(ch) = self.next() {
-            match ch {
-                '"' => break,
-                '\\' => match self.next() {
-                    Some('n') => out.push('\n'),
-                    Some('t') => out.push('\t'),
-                    Some('r') => out.push('\r'),
-                    Some('b') => out.push('\u{8}'),
-                    Some('f') => out.push('\u{c}'),
-                    Some('u') => {
-                        let mut code = 0u32;
-                        for _ in 0..4 {
-                            if let Some(digit) = self.next().and_then(|c| c.to_digit(16)) {
-                                code = code * 16 + digit;
-                            }
-                        }
-                        out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
-                    }
-                    Some(other) => out.push(other),
-                    None => break,
-                },
-                _ => out.push(ch),
-            }
-        }
-        out
-    }
-
-    fn number(&mut self) -> Json {
-        let mut text = String::new();
-        while let Some(ch) = self.peek() {
-            if ch.is_ascii_digit() || ch == '-' || ch == '+' || ch == '.' || ch == 'e' || ch == 'E'
-            {
-                text.push(ch);
-                self.next();
-            } else {
-                break;
-            }
-        }
-        Json::Num(text.parse().unwrap_or(0.0))
-    }
-}
-
-fn parse_json(text: &str) -> Json {
-    JsonReader::new(text).value()
+fn json_string<'a>(value: Option<&'a Json>, field: &str) -> &'a str {
+    value
+        .and_then(Json::as_str)
+        .unwrap_or_else(|| panic!("fixture field '{field}' must be a string"))
 }
 
 /// Decodes `\uXXXX` sequences that survived as literal text: the fixture
@@ -493,35 +319,30 @@ pub fn loose_unescape(text: &str) -> String {
 
 fn run_automated_fixture(results: &mut Vec<Case>) {
     let markdown = read_fixture(AUTOMATED_FIXTURE);
-    let json = parse_json(&markdown);
+    let json = parse_json(&markdown)
+        .unwrap_or_else(|error| panic!("invalid JSON in {AUTOMATED_FIXTURE}: {error}"));
 
-    for group in json
-        .get("word_and_phrase_tests")
-        .into_iter()
-        .flat_map(Json::as_arr)
-    {
-        for case in group.get("cases").into_iter().flat_map(Json::as_arr) {
-            let input = case.get("input").map(Json::as_str).unwrap_or("");
-            let expected = case.get("expected").map(Json::as_str).unwrap_or("");
+    for group in json_array(json.get("word_and_phrase_tests"), "word_and_phrase_tests") {
+        for case in json_array(group.get("cases"), "word_and_phrase_tests.cases") {
+            let input = json_string(case.get("input"), "word_and_phrase_tests.cases.input");
+            let expected =
+                json_string(case.get("expected"), "word_and_phrase_tests.cases.expected");
             check_case("case", input, expected, results);
         }
     }
 
-    for stream in json
-        .get("keystroke_stream_tests")
-        .into_iter()
-        .flat_map(Json::as_arr)
-    {
-        let name = stream.get("name").map(Json::as_str).unwrap_or("");
+    for stream in json_array(json.get("keystroke_stream_tests"), "keystroke_stream_tests") {
+        let name = json_string(stream.get("name"), "keystroke_stream_tests.name");
         let mut pending = Phonetic::new();
-        for (index, step) in stream
-            .get("steps")
-            .into_iter()
-            .flat_map(Json::as_arr)
+        for (index, step) in json_array(stream.get("steps"), "keystroke_stream_tests.steps")
+            .iter()
             .enumerate()
         {
-            let key = step.get("key").map(Json::as_str).unwrap_or("");
-            let expected = step.get("expected").map(Json::as_str).unwrap_or("");
+            let key = json_string(step.get("key"), "keystroke_stream_tests.steps.key");
+            let expected = json_string(
+                step.get("expected"),
+                "keystroke_stream_tests.steps.expected",
+            );
             let key = key.chars().next().unwrap_or('\0');
             let got = pending.push(key);
             let ok = got == expected;
@@ -536,29 +357,27 @@ fn run_automated_fixture(results: &mut Vec<Case>) {
         }
     }
 
-    for test in json
-        .get("backspace_tests")
-        .into_iter()
-        .flat_map(Json::as_arr)
-    {
-        let initial_input = test.get("initial_input").map(Json::as_str).unwrap_or("");
-        let initial_output = test.get("initial_output").map(Json::as_str).unwrap_or("");
+    for test in json_array(json.get("backspace_tests"), "backspace_tests") {
+        let initial_input = json_string(test.get("initial_input"), "backspace_tests.initial_input");
+        let initial_output =
+            json_string(test.get("initial_output"), "backspace_tests.initial_output");
         let backspaces = test
             .get("backspace_count")
-            .map(|v| match v {
-                Json::Num(n) => *n as usize,
-                _ => 0,
-            })
-            .unwrap_or(0);
+            .and_then(Json::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or_else(|| {
+                panic!("fixture field 'backspace_tests.backspace_count' must be a valid usize")
+            });
 
         // Cases the fixture contradicts itself on: check against the value
         // its own keystroke tables give instead.
-        let mut allowed: Vec<String> = test
-            .get("allowed_outputs")
-            .into_iter()
-            .flat_map(Json::as_arr)
-            .map(|v| loose_unescape(v.as_str()))
-            .collect();
+        let mut allowed: Vec<String> = json_array(
+            test.get("allowed_outputs"),
+            "backspace_tests.allowed_outputs",
+        )
+        .iter()
+        .map(|v| loose_unescape(json_string(Some(v), "backspace_tests.allowed_outputs[]")))
+        .collect();
         let mut note = "";
         for (word, corrected, why) in BACKSPACE_ERRATA {
             if initial_input == *word {
@@ -582,21 +401,26 @@ fn run_automated_fixture(results: &mut Vec<Case>) {
         ok = ok && allowed.contains(&after);
 
         // Nothing the fixture forbids may appear.
-        for forbidden in test
-            .get("forbidden_outputs")
-            .into_iter()
-            .flat_map(Json::as_arr)
-        {
-            if loose_unescape(forbidden.as_str()) == after {
+        for forbidden in optional_json_array(
+            test.get("forbidden_outputs"),
+            "backspace_tests.forbidden_outputs",
+        ) {
+            if loose_unescape(json_string(
+                Some(forbidden),
+                "backspace_tests.forbidden_outputs[]",
+            )) == after
+            {
                 ok = false;
             }
         }
-        for suffix in test
-            .get("forbidden_suffixes")
-            .into_iter()
-            .flat_map(Json::as_arr)
-        {
-            if after.ends_with(&loose_unescape(suffix.as_str())) {
+        for suffix in optional_json_array(
+            test.get("forbidden_suffixes"),
+            "backspace_tests.forbidden_suffixes",
+        ) {
+            if after.ends_with(&loose_unescape(json_string(
+                Some(suffix),
+                "backspace_tests.forbidden_suffixes[]",
+            ))) {
                 ok = false;
             }
         }
@@ -630,4 +454,20 @@ pub fn run_all() -> Vec<Case> {
 /// The cases the engine got wrong, errata excluded.
 pub fn failures(results: &[Case]) -> Vec<&Case> {
     results.iter().filter(|case| !case.ok).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_json;
+
+    #[test]
+    fn parse_json_unescapes_markdown_brackets() {
+        let parsed = parse_json(r#"{"items": \[1, 2\]}"#).unwrap();
+        assert_eq!(parsed["items"][1], 2);
+    }
+
+    #[test]
+    fn parse_json_rejects_malformed_input() {
+        assert!(parse_json("[invalid]").is_err());
+    }
 }

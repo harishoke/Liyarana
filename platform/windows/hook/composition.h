@@ -19,7 +19,7 @@
 
 #include <string>
 
-#include "../tsf/src/engine_ffi.h"
+#include "../shared/engine_ffi.h"
 
 namespace liyanasekara {
 

@@ -48,7 +48,7 @@
 #include <vector>
 
 #include "composition.h"
-#include "../tsf/src/engine_ffi.h"
+#include "../shared/engine_ffi.h"
 #include "config.h"
 #include "host.h"
 #include "updater.h"
@@ -472,55 +472,6 @@ void SetMenusDark(int mode) {
 
 bool Down(int vk);
 
-// The Sinhala typewriter layout, loaded once: the legacy mode asks it what
-// every physical key means instead of carrying its own copy of the table.
-HKL g_legacy_layout = nullptr;
-
-HKL LegacyLayout() {
-    if (g_legacy_layout == nullptr) {
-        g_legacy_layout = LoadKeyboardLayoutW(L"0000045B", 0);
-    }
-    return g_legacy_layout;
-}
-
-// One keystroke in the legacy mode: the cluster the Sinhala layout gives for
-// this key, injected as Unicode. There is no composition to re-render - each
-// key is its own cluster, and backspace belongs to the application. The
-// joiner sequences the layout produces are real keys on it, and Render
-// already prefers those keys over Unicode packets while the foreground is on
-// the Sinhala layout, so the same mitigation covers this path. Anything the
-// layout does not turn into Sinhala stays with the application.
-bool LegacyKey(DWORD vk, bool shift) {
-    const HKL sinhala = LegacyLayout();
-    if (sinhala == nullptr) {
-        return false;
-    }
-    BYTE state[256] = {};
-    if (shift) {
-        state[VK_SHIFT] = 0x80;
-    }
-    if (Down(VK_CAPITAL)) {
-        state[VK_CAPITAL] = 1;
-    }
-    wchar_t typed[8] = {};
-    const UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, sinhala);
-    const int count = ToUnicodeEx(vk, scan, state, typed, 8, 0, sinhala);
-    if (count <= 0) {
-        return false;
-    }
-    bool sinhala_unit = false;
-    for (int i = 0; i < count; ++i) {
-        if (typed[i] >= 0x0D80 && typed[i] <= 0x0DFF) {
-            sinhala_unit = true;
-        }
-    }
-    if (!sinhala_unit) {
-        return false;
-    }
-    QueueRender(0, std::wstring(typed, typed + count));
-    return true;
-}
-
 // Queues a composition step for rendering. Compose replaces what is on screen,
 // Commit replaces it and closes the word, app_key is never queued at all.
 void QueueStep(const liyanasekara::EditStep& step) {
@@ -865,17 +816,6 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
         return CallNextHookEx(g_hook, code, wparam, lparam);
     }
 
-    // The legacy mode has no composition to keep: every key is translated on
-    // its own, and what the Sinhala layout does not claim keeps going to the
-    // application untouched.
-    if (g_config.mode == liyanasekara::config::kModeLegacy) {
-        FlushComposition();
-        if (LegacyKey(vk, Down(VK_SHIFT) != Down(VK_CAPITAL))) {
-            return 1;
-        }
-        return CallNextHookEx(g_hook, code, wparam, lparam);
-    }
-
     const bool shift = Down(VK_SHIFT) != Down(VK_CAPITAL);
     const wchar_t ch = CharForKey(vk, shift);
     if (ch == 0) {
@@ -1042,7 +982,7 @@ void ShowTrayMenu() {
                 MF_STRING | (g_config.mode == liyanasekara::config::kModeLegacy
                                  ? MF_CHECKED
                                  : 0),
-                kMenuModeLegacy, L"Legacy (FM Abhaya)");
+                kMenuModeLegacy, L"FM Abhaya");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kMenuSettings, L"Settings...");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -1071,7 +1011,7 @@ void ShowTrayMenu() {
             liyanasekara::host::ApplyConfig(config);
             ShowBalloon(L"LiyanaSekara",
                         config.mode == liyanasekara::config::kModeLegacy
-                            ? L"Legacy: the classic Sinhala typewriter layout"
+                            ? L"FM Abhaya: type Singlish for legacy-font documents"
                             : L"Phonetic: type Singlish");
             break;
         }
@@ -1316,8 +1256,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
     g_verbose = GetEnvironmentVariableW(L"LIYANASEKARA_VERBOSE", nullptr, 0) != 0;
     g_config = liyanasekara::config::Load();
 
-    // The mode the config asks for: the phonetic path composes Unicode, the
-    // legacy path renders FM Abhaya positions for a document in that font.
+    // Both modes use phonetic input; legacy mode renders FM Abhaya positions.
     const std::uint32_t engine_mode =
         g_config.mode == liyanasekara::config::kModeLegacy ? SA_MODE_LEGACY_OUTPUT
                                                            : SA_MODE_PHONETIC;
