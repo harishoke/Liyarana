@@ -208,13 +208,6 @@ liyanasekara::config::Config g_config;
 // turns into a fresh read of the config - no shared state, no restart.
 UINT g_reload_config = 0;
 
-// A second start of this executable is the user double-clicking the app's own
-// icon while the host is already running. There is nothing for a second host to
-// do - one owns the hooks - so it asks the running one, by this message, to open
-// the window the icon is for. Appearing to do nothing is what made the app look
-// broken.
-UINT g_open_settings = 0;
-
 const wchar_t* TrayTip() {
     return g_enabled ? L"LiyanaSekara: Sinhala (Win+Space for English)"
                      : L"LiyanaSekara: English (Win+Space for Sinhala)";
@@ -621,7 +614,7 @@ void LaunchSettings() {
         return;
     }
     std::wstring path(module);
-    const size_t slash = path.find_last_of(L"\/");
+    const size_t slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos) {
         return;
     }
@@ -634,9 +627,10 @@ void LaunchSettings() {
     std::wstring command = L"\"" + path + L"\"";
     if (CreateProcessW(path.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr,
                        nullptr, &startup, &process) == 0) {
-        Log(L"settings launch failed error=%lu", GetLastError());
+        Log(L"settings launch failed error=%lu path=%s", GetLastError(), path.c_str());
         return;
     }
+    Log(L"settings launched pid=%lu", process.dwProcessId);
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
 }
@@ -1136,11 +1130,6 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
                 ReloadConfig();
                 return 0;
             }
-            // A second start of the app's own icon asks for its window.
-            if (g_open_settings != 0 && message == g_open_settings) {
-                LaunchSettings();
-                return 0;
-            }
             return DefWindowProcW(window, message, wparam, lparam);
     }
 }
@@ -1301,24 +1290,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command_line, int) {
     }
 
     // One instance owns the hooks. A second start is the app's own icon being
-    // clicked again, so it answers with the settings window: the running host is
-    // asked by message to open it, and if there is no running host to ask, this
-    // process opens it itself and leaves. --settings stays as a direct request
-    // for the shortcut that carries it.
+    // clicked again, so it opens the window the icon is for and leaves - here, in
+    // this process, rather than by asking the running host: a posted message does
+    // not cross into a host that ended up at a higher integrity level than the
+    // click that sent it, and the icon would look dead all over again.
+    // --settings stays as a direct request for the shortcut that carries it.
     const bool want_settings =
         command_line != nullptr && wcsstr(command_line, L"--settings") != nullptr;
     g_reload_config = RegisterWindowMessageW(L"LiyanaSekaraReloadConfig");
-    g_open_settings = RegisterWindowMessageW(L"LiyanaSekaraOpenSettings");
     HANDLE single = CreateMutexW(nullptr, TRUE, L"LiyanaSekaraHookHost");
     if (single == nullptr || GetLastError() == ERROR_ALREADY_EXISTS) {
-        const HWND running = FindWindowW(L"LiyanaSekaraHookPump", nullptr);
-        if (running != nullptr && g_open_settings != 0) {
-            PostMessageW(running, g_open_settings, 0, 0);
-            Log(L"another hook host is running; asked it to open settings");
-        } else {
-            Log(L"another hook host is running; opening settings here");
-            LaunchSettings();
-        }
+        Log(L"another hook host is running; opening settings");
+        LaunchSettings();
         return 0;
     }
 

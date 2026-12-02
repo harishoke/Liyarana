@@ -218,6 +218,33 @@ if ($alive) {
     Stop-Process -Id $settings.Id -Force -ErrorAction SilentlyContinue
 }
 
+# ------------------------------------------- 4b. the app's own icon
+# Starting the executable again while the host is running is what the app's
+# Start-menu icon and every "open the app" reflex do, and it has to open the
+# settings window. It used to return without a word - the launch path had a
+# broken path separator and never reached CreateProcess - which reads to a user
+# as the program doing nothing at all.
+Step 'starting the app again, the way its icon does'
+$startsBefore = 0
+if (Test-Path $settingsLog) {
+    $startsBefore = @(Select-String -Path $settingsLog -Pattern 'start version=').Count
+}
+Start-Process -FilePath (Join-Path $app 'liyanasekara-hook.exe') | Out-Null
+$opened = $null
+for ($tries = 0; $tries -lt 20 -and $null -eq $opened; $tries++) {
+    Start-Sleep -Seconds 1
+    $opened = Get-Process -Name liyanasekara-settings -ErrorAction SilentlyContinue | Select-Object -First 1
+}
+$startsAfter = 0
+if (Test-Path $settingsLog) {
+    $startsAfter = @(Select-String -Path $settingsLog -Pattern 'start version=').Count
+}
+Check 'a second start opens the settings window' ($null -ne $opened) ('no settings process appeared; hook.log: ' + ((Tail $hookLog 4) -join ' | '))
+Check 'the settings window logged that start' ($startsAfter -gt $startsBefore) ('start lines: ' + $startsBefore + ' -> ' + $startsAfter)
+if ($null -ne $opened) {
+    Stop-Process -Id $opened.Id -Force -ErrorAction SilentlyContinue
+}
+
 # ------------------------------------------- 5. typing through the real path
 # The hook ignores injected keys unless it is told to expect them, and the
 # installer starts it without that allowance - so the host is restarted with
