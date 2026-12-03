@@ -3,6 +3,29 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
+## Unreleased
+
+- Fixed: words with rakaransaya and yansaya no longer come out mangled
+  (`pradhhaana` typed as something like ප්රඩධාන instead of ප්‍රධාන), and
+  the correction that follows a half-typed key no longer leaves a stale
+  letter behind. The cause was two layers deep. The Windows "Sinhala"
+  keyboard is not a plain layout but an IME-backed input processor, and an
+  input processor claims injected real keystrokes: the application receives
+  VK_PROCESSKEY, and anything that is not TSF-aware drops it as a no-op.
+  The hook probed the Sinhala layout for the keys that type the zero-width
+  joiner and pressed them for the rakaransaya and yansaya, so with that
+  keyboard active the joiner never reached the document. From that keystroke
+  on, the hook's record of what was on screen and the document itself
+  disagreed by one invisible unit, and every following replacement erased
+  the wrong amount - which is how a stale ඩ survived in the middle of a
+  corrected word. The probe itself was not trustworthy either: ToUnicodeEx
+  keeps dead-key state in the shared layout, so what it reported varied from
+  run to run and could select a key that types nothing at all. The joiner
+  probing and the layout-key injection are gone; every unit the hook types,
+  joiners included, goes out as a KEYEVENTF_UNICODE packet, which an active
+  input processor passes untouched and every application stores as-is - the
+  same path the rest of the text always took.
+
 ## 0.5.2 - 2026-12-02
 
 - Fixed: FM Abhaya mode now uses phonetic input and renders the output with the
