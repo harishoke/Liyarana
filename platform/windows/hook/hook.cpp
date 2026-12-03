@@ -244,86 +244,11 @@ void ShowBalloon(const wchar_t* title, const wchar_t* text) {
     Shell_NotifyIconW(NIM_MODIFY, &icon);
 }
 
-// The language of the foreground thread; defined below, used in Render to
-// decide whether the Sinhala layout's own keys can type the joiners.
-LANGID ForegroundLanguage();
-
-// The Sinhala layout types the zero-width joiner itself: the rakaransaya and
-// yansaya sequences and a lone ZWJ are real keys on it. Some applications
-// mangle a KEYEVENTF_UNICODE packet for those code points - the joiner
-// surfaces as a literal 'z' in the middle of a word - while the same
-// applications handle real keystrokes, which is what a typist on that layout
-// produces, without trouble. When the foreground layout is Sinhala the joiners
-// therefore go out as the layout's own keys, probed at runtime so a layout
-// variant that moves them still works.
-struct JoinerKey {
-    bool found = false;
-    WORD vk = 0;
-    bool shift = false;
-};
-
-JoinerKey g_rakaransaya_key;
-JoinerKey g_yansaya_key;
-JoinerKey g_zwj_key;
-bool g_joiners_probed = false;
-
-bool MatchesSequence(const wchar_t* typed, int count, const wchar_t* want) {
-    for (int i = 0; i < count; ++i) {
-        if (typed[i] != want[i]) {
-            return false;
-        }
-    }
-    return want[count] == 0;
-}
-
-void ProbeJoinerKeys() {
-    g_joiners_probed = true;
-    const HKL sinhala = LoadKeyboardLayoutW(L"0000045B", 0);
-    if (sinhala == nullptr) {
-        return;
-    }
-    static const wchar_t kRakaransaya[] = {0x0DCA, 0x200D, 0x0DBB, 0};
-    static const wchar_t kYansaya[] = {0x0DCA, 0x200D, 0x0DBA, 0};
-    static const wchar_t kZwj[] = {0x200D, 0};
-    BYTE state[256] = {};
-    wchar_t typed[8] = {};
-    for (DWORD vk = 0x08; vk < 0x100; ++vk) {
-        for (int shift = 0; shift < 2; ++shift) {
-            ZeroMemory(state, sizeof(state));
-            if (shift != 0) {
-                state[VK_SHIFT] = 0x80;
-            }
-            const UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, sinhala);
-            const int count = ToUnicodeEx(vk, scan, state, typed, 8, 1, sinhala);
-            if (count <= 0) {
-                continue;
-            }
-            typed[count] = 0;
-            JoinerKey* hit = nullptr;
-            if (MatchesSequence(typed, count, kRakaransaya) && !g_rakaransaya_key.found) {
-                hit = &g_rakaransaya_key;
-            } else if (MatchesSequence(typed, count, kYansaya) && !g_yansaya_key.found) {
-                hit = &g_yansaya_key;
-            } else if (MatchesSequence(typed, count, kZwj) && !g_zwj_key.found) {
-                hit = &g_zwj_key;
-            }
-            if (hit != nullptr) {
-                hit->found = true;
-                hit->vk = static_cast<WORD>(vk);
-                hit->shift = shift != 0;
-            }
-        }
-    }
-}
-
 // Deletes and the text that replaces them go out together, so the application
 // sees one batch instead of a burst of separate calls.
 void Render(size_t deletes, const std::wstring& text) {
     if (deletes == 0 && text.empty()) {
         return;
-    }
-    if (!g_joiners_probed) {
-        ProbeJoinerKeys();
     }
     std::vector<INPUT> events;
     events.reserve(deletes * 2 + text.size() * 2 + 8);
@@ -338,10 +263,15 @@ void Render(size_t deletes, const std::wstring& text) {
         events.push_back(down);
         events.push_back(up);
     }
-    // Real layout keys only help when the foreground really is on the Sinhala
-    // layout; a manual override types through an English layout, where those
-    // keys are letters.
-    const bool sinhala_layout = g_enabled && ForegroundLanguage() == kSinhalaLang;
+    // Every character, joiners included, goes out as a KEYEVENTF_UNICODE
+    // packet. The alternative - pressing the Sinhala layout's own keys for
+    // the joiners - does not survive an IME-backed keyboard: the input
+    // processor claims the injected real keystroke and re-posts it as
+    // VK_PROCESSKEY, which classic controls drop as a no-op. The zero-width
+    // joiner is then lost, the bookkeeping and the document disagree by one
+    // unit, and every following replacement deletes the wrong amount. Packets
+    // pass an active input processor untouched, and every control stores
+    // them as-is.
     auto push_unicode = [&events](wchar_t unit) {
         INPUT down{};
         down.type = INPUT_KEYBOARD;
@@ -354,56 +284,8 @@ void Render(size_t deletes, const std::wstring& text) {
         events.push_back(down);
         events.push_back(up);
     };
-    auto push_layout_key = [&events](const JoinerKey& key) {
-        if (key.shift) {
-            INPUT shift_down{};
-            shift_down.type = INPUT_KEYBOARD;
-            shift_down.ki.wVk = VK_SHIFT;
-            shift_down.ki.dwExtraInfo = kOwnEvent;
-            events.push_back(shift_down);
-        }
-        INPUT down{};
-        down.type = INPUT_KEYBOARD;
-        down.ki.wVk = key.vk;
-        down.ki.dwExtraInfo = kOwnEvent;
-        INPUT up = down;
-        up.ki.dwFlags = KEYEVENTF_KEYUP;
-        up.ki.dwExtraInfo = kOwnEvent;
-        events.push_back(down);
-        events.push_back(up);
-        if (key.shift) {
-            INPUT shift_up{};
-            shift_up.type = INPUT_KEYBOARD;
-            shift_up.ki.wVk = VK_SHIFT;
-            shift_up.ki.dwFlags = KEYEVENTF_KEYUP;
-            shift_up.ki.dwExtraInfo = kOwnEvent;
-            events.push_back(shift_up);
-        }
-    };
-    auto at = [&text](size_t i, size_t n) {
-        return i + n <= text.size() ? text.substr(i, n) : std::wstring();
-    };
     for (size_t i = 0; i < text.size(); ++i) {
-        const wchar_t a = text[i];
-        const wchar_t b = i + 1 < text.size() ? text[i + 1] : 0;
-        const wchar_t c = i + 2 < text.size() ? text[i + 2] : 0;
-        if (sinhala_layout && a == 0x0DCA && b == 0x200D && c == 0x0DBB &&
-            g_rakaransaya_key.found) {
-            push_layout_key(g_rakaransaya_key);
-            i += 2;
-            continue;
-        }
-        if (sinhala_layout && a == 0x0DCA && b == 0x200D && c == 0x0DBA &&
-            g_yansaya_key.found) {
-            push_layout_key(g_yansaya_key);
-            i += 2;
-            continue;
-        }
-        if (sinhala_layout && a == 0x200D && g_zwj_key.found) {
-            push_layout_key(g_zwj_key);
-            continue;
-        }
-        push_unicode(a);
+        push_unicode(text[i]);
     }
     const UINT sent = SendInput(static_cast<UINT>(events.size()), events.data(), sizeof(INPUT));
     if (sent != events.size()) {
