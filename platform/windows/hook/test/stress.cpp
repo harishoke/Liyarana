@@ -483,6 +483,100 @@ void PrefixSafety() {
     std::printf("  prefix safety: ok\n");
 }
 
+// ---------------------------------------------------------------------------
+// The merge algebra: the queue's steps describe edits from the same base, so
+// a chain applied one step at a time and the same chain folded into a single
+// step must leave the very same document. A delete aimed at text an earlier
+// step never sent is spent by truncating that text, never by erasing the
+// base - this is the check that rule cannot quietly regress.
+
+std::wstring ApplyChain(std::wstring doc, const std::vector<EditStep>& steps) {
+    size_t caret = doc.size();
+    for (const EditStep& step : steps) {
+        if (step.app_key) {
+            continue;
+        }
+        if (step.deletes > caret) {
+            return L"<chain deletes past the caret>";
+        }
+        caret -= step.deletes;
+        doc.erase(caret, step.deletes);
+        doc.insert(caret, step.text);
+        caret += step.text.size();
+    }
+    return doc;
+}
+
+EditStep FoldChain(const std::vector<EditStep>& steps) {
+    EditStep folded{};
+    bool any = false;
+    for (const EditStep& step : steps) {
+        if (step.app_key) {
+            continue;
+        }
+        folded = any ? liyanasekara::MergeSteps(folded, step) : step;
+        any = true;
+    }
+    return folded;
+}
+
+void MergeAlgebra() {
+    std::printf("merge algebra\n");
+
+    // Real typing: the steps a fast typist produces for correction-heavy
+    // words, including backspaces, folded into one per word.
+    {
+        Engine engine(SA_MODE_PHONETIC);
+        Composition composition(engine);
+        std::vector<EditStep> chain;
+        const wchar_t* words[] = {L"pradhhaana ", L"tha ", L"ammata ", L"kr",
+                                  L"z", L"kohomada "};
+        for (const wchar_t* word : words) {
+            for (const wchar_t* p = word; *p != 0; ++p) {
+                chain.push_back(composition.Feed(*p));
+            }
+        }
+        const std::wstring sequential = ApplyChain(L"", chain);
+        const std::wstring merged = ApplyChain(L"", {FoldChain(chain)});
+        if (sequential != merged) {
+            Fail("merge", "a folded typing chain left a different document");
+        }
+    }
+
+    // Fuzzed chains: deletes inside unsent text, deletes past it, empty
+    // text, the lot. Every chain stays legal against a long base.
+    unsigned state = 20261203u;
+    auto pick = [&](unsigned bound) {
+        state = state * 1664525u + 1013904223u;
+        return (state >> 8) % bound;
+    };
+    const wchar_t pool[] = {0x0D85, 0x0D9A, 0x0DCA, 0x200D, 0x0DBB, 0x0DD9, 0x0DBA};
+    for (int round = 0; round < 20000; ++round) {
+        std::wstring base(20, pool[pick(7)]);
+        std::vector<EditStep> chain;
+        const int length = 1 + static_cast<int>(pick(8));
+        for (int i = 0; i < length; ++i) {
+            EditStep step{};
+            step.deletes = pick(6);
+            const int units = pick(4);
+            for (int u = 0; u < units; ++u) {
+                step.text.push_back(pool[pick(7)]);
+            }
+            chain.push_back(step);
+        }
+        const std::wstring sequential = ApplyChain(base, chain);
+        const std::wstring merged = ApplyChain(base, {FoldChain(chain)});
+        if (sequential != merged) {
+            Fail("merge", "a folded fuzz chain left a different document");
+            break;
+        }
+    }
+    if (g_failures == 0) {
+        std::printf("  merge algebra: ok\n");
+    }
+}
+
+
 // Fuzz: random keystrokes, clicks and caret keys; both models must stay in
 // lockstep and the locality invariant must hold after every operation.
 void Fuzz(unsigned seed, int rounds) {
@@ -551,6 +645,7 @@ int main() {
     Conjuncts();
     Separators();
     PrefixSafety();
+    MergeAlgebra();
     Fuzz(20261130u, 20000);
     Fuzz(42u, 20000);
     Fuzz(7u, 20000);

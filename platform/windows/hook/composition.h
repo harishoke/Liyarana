@@ -24,11 +24,15 @@
 namespace liyanasekara {
 
 // What the host owes the document for one keystroke. `app_key` means the raw
-// key belongs to the application and nothing is injected.
+// key belongs to the application and nothing is injected. `unstable` is set
+// only on compose steps whose render a further keystroke could rewrite: the
+// host may hold such a step briefly and merge it with the ones that follow,
+// so the transient states of a fast typist never reach the document.
 struct EditStep {
     size_t deletes = 0;
     std::wstring text;
     bool app_key = false;
+    bool unstable = false;
 };
 
 // How much of `old_text` survives unchanged in front of `new_text`, in whole
@@ -46,6 +50,27 @@ inline size_t CommonPrefixSafe(const std::wstring& old_text, const std::wstring&
         --prefix;
     }
     return prefix;
+}
+
+// Two consecutive edits describe one edit from the oldest base: the second's
+// deletes eat into the first's typed text before anything older, and a delete
+// aimed at text the first never typed is spent by truncating that text, never
+// by erasing the base. Merging drops the intermediate state, which is the
+// point - an application never sees the transient renders a fast typist
+// immediately corrects. The result inherits the second step's unstable flag,
+// since only the newest render says whether the state can still be rewritten.
+inline EditStep MergeSteps(const EditStep& first, const EditStep& second) {
+    EditStep merged{};
+    if (second.deletes > first.text.size()) {
+        merged.deletes = first.deletes + (second.deletes - first.text.size());
+        merged.text = second.text;
+    } else {
+        merged.deletes = first.deletes;
+        merged.text =
+            first.text.substr(0, first.text.size() - second.deletes) + second.text;
+    }
+    merged.unstable = second.unstable;
+    return merged;
 }
 
 class Composition {
@@ -112,7 +137,8 @@ class Composition {
         const std::wstring typed = text.substr(prefix);
 
         shown_ = result.kind == SA_COMMIT ? std::wstring() : text;
-        return EditStep{deletes, typed, false};
+        return EditStep{deletes, typed, false,
+                        result.kind == SA_COMPOSE && result.unstable != 0};
     }
 
     Engine* engine_;

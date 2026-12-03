@@ -28,6 +28,10 @@ pub struct SinhalaResult {
     pub utf16: *const u16,
     /// Length in code units, excluding the terminator.
     pub len: usize,
+    /// Compose results only: a further keystroke could rewrite this render,
+    /// so the host may hold the step instead of typing it out. Zero for every
+    /// other kind.
+    pub unstable: u32,
 }
 
 /// Handle handed across the ABI. Opaque to callers.
@@ -37,7 +41,7 @@ pub struct SinhalaEngine {
 }
 
 impl SinhalaEngine {
-    fn record(&mut self, step: Step) -> SinhalaResult {
+    fn record(&mut self, step: Step, unstable: bool) -> SinhalaResult {
         self.out.clear();
         let kind = match step {
             Step::Compose(text) => {
@@ -56,6 +60,7 @@ impl SinhalaEngine {
             kind: kind as u32,
             utf16: self.out.as_ptr(),
             len: self.out.len() - 1,
+            unstable: (kind == StepKind::Compose && unstable) as u32,
         }
     }
 
@@ -66,6 +71,7 @@ impl SinhalaEngine {
             kind: StepKind::Error as u32,
             utf16: self.out.as_ptr(),
             len: 0,
+            unstable: 0,
         }
     }
 }
@@ -79,6 +85,7 @@ where
             kind: StepKind::Error as u32,
             utf16: std::ptr::null(),
             len: 0,
+            unstable: 0,
         };
     }
     let engine = unsafe { &mut *(handle as *mut SinhalaEngine) };
@@ -117,7 +124,8 @@ pub extern "C" fn sa_engine_feed_cp(handle: *mut c_void, code_point: u32) -> Sin
             Some(ch) => e.engine.feed_char(ch),
             None => Step::Consume,
         };
-        e.record(step)
+        let unstable = matches!(step, Step::Compose(_)) && e.engine.unstable();
+        e.record(step, unstable)
     })
 }
 
@@ -125,7 +133,8 @@ pub extern "C" fn sa_engine_feed_cp(handle: *mut c_void, code_point: u32) -> Sin
 pub extern "C" fn sa_engine_backspace(handle: *mut c_void) -> SinhalaResult {
     with_engine(handle, |e| {
         let step = e.engine.backspace();
-        e.record(step)
+        let unstable = matches!(step, Step::Compose(_)) && e.engine.unstable();
+        e.record(step, unstable)
     })
 }
 
@@ -133,7 +142,7 @@ pub extern "C" fn sa_engine_backspace(handle: *mut c_void) -> SinhalaResult {
 pub extern "C" fn sa_engine_flush(handle: *mut c_void) -> SinhalaResult {
     with_engine(handle, |e| {
         let step = e.engine.flush();
-        e.record(step)
+        e.record(step, false)
     })
 }
 
@@ -145,6 +154,7 @@ pub extern "C" fn sa_engine_reset(handle: *mut c_void) {
             kind: StepKind::Consume as u32,
             utf16: std::ptr::null(),
             len: 0,
+            unstable: 0,
         }
     });
 }
@@ -172,7 +182,7 @@ pub extern "C" fn sa_engine_mode(handle: *mut c_void) -> u32 {
 /// ABI version, bumped when the struct layouts change.
 #[no_mangle]
 pub extern "C" fn sa_abi_version() -> u32 {
-    1
+    2
 }
 
 /// The crate version this engine was built from, as a NUL terminated UTF-8

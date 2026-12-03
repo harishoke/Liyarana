@@ -73,6 +73,16 @@ constexpr ULONGLONG kDoubleTapMs = 400;
 constexpr UINT kLanguagePollMs = 200;
 constexpr UINT_PTR kLanguageTimer = 1;
 
+// A render that a further keystroke could rewrite is held instead of typed
+// out: the next key usually settles it, and one merged update reaches the
+// document where the transient states of a fast typist would each have cost
+// a delete-and-retype round trip. The hold ends on a key gap - the typist has
+// stopped correcting, the intermediate may as well show - or on the cap, so
+// the screen never trails the fingers by more than a quarter second.
+constexpr UINT kHoldGapMs = 120;
+constexpr UINT kHoldCapMs = 250;
+constexpr UINT_PTR kHoldTimer = 2;
+
 // The startup update check waits until after login has settled; the hook does
 // not need it, and it keeps the first seconds of a session quiet.
 constexpr UINT kUpdateCheckDelayMs = 7000;
@@ -124,10 +134,12 @@ void Log(const wchar_t* format, ...) {
 
 // One screen update: delete this many characters, then type this text. The stamp
 // is when the key that caused it arrived, so a slow round trip is visible.
+// `unstable` marks a compose render that a further keystroke could rewrite.
 struct RenderJob {
     size_t deletes;
     std::wstring text;
     ULONGLONG start;
+    bool unstable;
 };
 
 LARGE_INTEGER g_clock_frequency = {};
@@ -293,32 +305,95 @@ void Render(size_t deletes, const std::wstring& text) {
     }
 }
 
+// The held render, if any. Held jobs are merged into one before they go out.
+RenderJob g_hold{0, std::wstring(), 0, false};
+bool g_holding = false;
+ULONGLONG g_hold_started = 0;
+ULONGLONG g_hold_last_key = 0;
+int g_hold_merged = 0;
+
+// Two queued jobs become one through the step algebra.
+RenderJob MergeJobs(const RenderJob& first, const RenderJob& second) {
+    const liyanasekara::EditStep merged = liyanasekara::MergeSteps(
+        liyanasekara::EditStep{first.deletes, first.text, false, first.unstable},
+        liyanasekara::EditStep{second.deletes, second.text, false, second.unstable});
+    return RenderJob{merged.deletes, merged.text, first.start, merged.unstable};
+}
+
+// Sends one job to the application, with the queue's timing story.
+void SendJob(RenderJob job) {
+    if (g_verbose) {
+        std::wstring codes;
+        for (wchar_t unit : job.text) {
+            codes += std::to_wstring(static_cast<unsigned>(unit));
+            codes.push_back(L' ');
+        }
+        Log(L"render deletes=%zu units=%zu cps=%s%s", job.deletes, job.text.size(),
+            codes.c_str(), g_hold_merged > 0 ? L" (merged)" : L"");
+    }
+    LARGE_INTEGER before{};
+    QueryPerformanceCounter(&before);
+    Render(job.deletes, job.text);
+    LARGE_INTEGER after{};
+    QueryPerformanceCounter(&after);
+    if (g_verbose) {
+        Log(L"timing queue=%.2fms send=%.2fms total=%.2fms",
+            Milliseconds(static_cast<ULONGLONG>(before.QuadPart) - job.start),
+            Milliseconds(static_cast<ULONGLONG>(after.QuadPart - before.QuadPart)),
+            Milliseconds(static_cast<ULONGLONG>(after.QuadPart) - job.start));
+    }
+}
+
+// Types out the held render, if one is being held.
+void FlushHold() {
+    if (!g_holding) {
+        return;
+    }
+    KillTimer(g_pump, kHoldTimer);
+    g_holding = false;
+    SendJob(g_hold);
+    g_hold_merged = 0;
+}
+
 // Runs on the message loop, never inside the hook callback.
 void DrainJobs() {
     while (!g_jobs.empty()) {
         const RenderJob job = g_jobs.front();
         g_jobs.pop_front();
-        if (g_verbose) {
-            std::wstring codes;
-            for (wchar_t unit : job.text) {
-                codes += std::to_wstring(static_cast<unsigned>(unit));
-                codes.push_back(L' ');
-            }
-            Log(L"render deletes=%zu units=%zu cps=%s", job.deletes, job.text.size(),
-                codes.c_str());
+        if (!job.unstable) {
+            // A settled or committing step decides the composition's fate:
+            // whatever is held describes the same word, so it goes out
+            // first, in order, ahead of this one.
+            FlushHold();
+            SendJob(job);
+            continue;
         }
-        LARGE_INTEGER before{};
-        QueryPerformanceCounter(&before);
-        Render(job.deletes, job.text);
-        LARGE_INTEGER after{};
-        QueryPerformanceCounter(&after);
-        if (g_verbose) {
-            Log(L"timing queue=%.2fms send=%.2fms total=%.2fms",
-                Milliseconds(static_cast<ULONGLONG>(before.QuadPart) - job.start),
-                Milliseconds(static_cast<ULONGLONG>(after.QuadPart - before.QuadPart)),
-                Milliseconds(static_cast<ULONGLONG>(after.QuadPart) - job.start));
+        // The render may still be rewritten: hold it, merging with whatever
+        // is already held so the document only ever sees the settled state.
+        const bool was_holding = g_holding;
+        const RenderJob merged = was_holding ? MergeJobs(g_hold, job) : job;
+        if (!was_holding) {
+            g_holding = true;
+            g_hold_started = GetTickCount64();
         }
+        g_hold_merged = was_holding ? g_hold_merged + 1 : 1;
+        g_hold = merged;
+        g_hold_last_key = GetTickCount64();
     }
+    if (!g_holding) {
+        return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    const ULONGLONG held = now - g_hold_started;
+    const ULONGLONG since_key = now - g_hold_last_key;
+    if (held >= kHoldCapMs || since_key >= kHoldGapMs) {
+        FlushHold();
+        return;
+    }
+    // Fire at whichever deadline comes first: the key gap or the cap.
+    const UINT wait = held + kHoldGapMs > kHoldCapMs ? static_cast<UINT>(kHoldCapMs - held)
+                                                    : static_cast<UINT>(kHoldGapMs - since_key);
+    SetTimer(g_pump, kHoldTimer, wait, nullptr);
 }
 
 void PostRender() {
@@ -327,11 +402,11 @@ void PostRender() {
     }
 }
 
-void QueueRender(size_t deletes, const std::wstring& text) {
+void QueueRender(size_t deletes, const std::wstring& text, bool unstable) {
     if (deletes == 0 && text.empty()) {
         return;
     }
-    g_jobs.push_back(RenderJob{deletes, text, g_key_arrived});
+    g_jobs.push_back(RenderJob{deletes, text, g_key_arrived, unstable});
     PostRender();
 }
 
@@ -360,7 +435,7 @@ void QueueStep(const liyanasekara::EditStep& step) {
     if (step.app_key) {
         return;
     }
-    QueueRender(step.deletes, step.text);
+    QueueRender(step.deletes, step.text, step.unstable);
 }
 
 // Drops a composition without touching the screen, for a caret that moved or a
@@ -371,13 +446,19 @@ void DropComposition(const wchar_t* reason, bool cancel_shift_tap) {
     if (g_engine == nullptr) {
         return;
     }
-    if (!g_composition->Open() && g_jobs.empty()) {
+    if (!g_composition->Open() && g_jobs.empty() && !g_holding) {
         return;
     }
     g_composition->Drop();
     // Edits still queued describe the old caret; after the caret moves they
     // would delete somewhere else, so they never go out.
     g_jobs.clear();
+    if (g_holding) {
+        // The held render describes the same abandoned word.
+        KillTimer(g_pump, kHoldTimer);
+        g_holding = false;
+        g_hold_merged = 0;
+    }
     if (cancel_shift_tap) {
         g_shift_tap_pending = false;
     }
@@ -923,6 +1004,9 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
                 // One check per session, a moment after the hook is up.
                 KillTimer(g_pump, kUpdateTimer);
                 CheckForUpdates(false);
+            } else if (wparam == kHoldTimer) {
+                // The held render's gap or cap deadline arrived.
+                FlushHold();
             }
             return 0;
         case liyanasekara::updater::kMsgChecked:

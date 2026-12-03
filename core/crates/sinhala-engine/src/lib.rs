@@ -131,6 +131,33 @@ impl Engine {
         }
     }
 
+    /// True when a further keystroke could rewrite what the composition
+    /// shows now: some next letter turns the current render into one that
+    /// does not keep it as a prefix. A lone `t` is unstable (`th` and `ta`
+    /// both replace the ට්), while `tha` is stable - every extension only
+    /// appends. The host holds unstable renders briefly instead of typing
+    /// them out and correcting them, so a fast typist's transient states
+    /// never reach the document.
+    pub fn unstable(&self) -> bool {
+        if !self.mode.is_wired() || self.phonetic.is_empty() {
+            return false;
+        }
+        let pending = self.phonetic.pending();
+        let now = self.rendered(self.phonetic.render());
+        for group in [b'a'..=b'z', b'A'..=b'Z'] {
+            for byte in group {
+                let mut next = String::with_capacity(pending.len() + 1);
+                next.push_str(pending);
+                next.push(byte as char);
+                let after = self.rendered(sinhala_phonetic::render(&next));
+                if !after.starts_with(&now) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// Retract one keystroke.
     ///
     /// With an open composition this removes the last typed key, which may drop
@@ -167,6 +194,53 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolvable_prefixes_are_unstable() {
+        // A lone `t` can become `th` or `ta`, so holding its render saves
+        // the delete-and-retype of the correction.
+        let mut engine = Engine::new(Mode::Phonetic);
+        engine.feed_char('t');
+        assert!(engine.unstable(), "t can still be rewritten");
+        engine.feed_char('h');
+        assert!(engine.unstable(), "th can still become thh");
+        // `am` shows අම්; an `a` drops the trailing al-lakuna.
+        engine.feed_char('a');
+        engine.feed_char('m');
+        assert!(engine.unstable(), "am loses its hal on a vowel");
+    }
+
+    #[test]
+    fn settled_syllables_are_stable() {
+        let mut engine = Engine::new(Mode::Phonetic);
+        for ch in "tha".chars() {
+            engine.feed_char(ch);
+        }
+        assert!(!engine.unstable(), "tha only ever grows");
+        // Word-initial `a` rewrites to `aa`, but a vowel that has already
+        // attached to a consonant only gains a sign.
+        engine.feed_char(' ');
+        for ch in "ka".chars() {
+            engine.feed_char(ch);
+        }
+        assert!(!engine.unstable(), "ka only ever grows");
+        for ch in "amma".chars() {
+            engine.feed_char(ch);
+        }
+        assert!(!engine.unstable(), "amma only ever grows");
+    }
+
+    #[test]
+    fn empty_and_unwired_compositions_are_stable() {
+        let mut engine = Engine::new(Mode::Phonetic);
+        assert!(!engine.unstable());
+        engine.feed_char('x');
+        engine.flush();
+        assert!(!engine.unstable());
+        let mut unwired = Engine::new(Mode::Transcode);
+        unwired.feed_char('a');
+        assert!(!unwired.unstable());
+    }
 
     #[test]
     fn typing_letters_composes() {

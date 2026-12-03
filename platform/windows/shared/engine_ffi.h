@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#define SA_ABI_VERSION 1
+#define SA_ABI_VERSION 2
 
 // Mirrors StepKind in ffi.rs.
 enum SaStep : std::uint32_t {
@@ -30,6 +30,10 @@ struct SinhalaResult {
     // on the same handle.
     const std::uint16_t* utf16;
     std::size_t len;
+    // Compose results only: a further keystroke could rewrite this render, so
+    // the host may hold the step instead of typing it out. Zero for every
+    // other kind.
+    std::uint32_t unstable;
 };
 
 extern "C" {
