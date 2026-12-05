@@ -173,15 +173,25 @@ function SinhalaEntries() {
 }
 
 function SeedSinhalaLayout {
-    $list = Get-WinUserLanguageList
-    if (-not ($list.LanguageTag -contains 'si')) {
-        $list.Add('si')
+    # Set-WinUserLanguageList is the call that cannot be marshalled on a runner,
+    # so the seed is written where the language bar reads it: the Languages value
+    # and a per-language key whose value names are the keyboards the language
+    # carries. A desktop session keeps the API, which is the same list.
+    $profile = 'HKCU:\Control Panel\International\User Profile'
+    $languages = @((Get-Item $profile).GetValue('Languages'))
+    if (-not ($languages -contains 'si')) {
+        $languages += 'si'
+        New-ItemProperty -Path $profile -Name 'Languages' -PropertyType MultiString `
+            -Value $languages -Force | Out-Null
     }
-    $entry = $list | Where-Object { $_.LanguageTag -eq 'si' }
-    if (-not ($entry.InputMethodTips -contains '045B:0000045b')) {
-        [void]$entry.InputMethodTips.Add('045B:0000045b')
+    $languageKey = Join-Path $profile 'si'
+    if (-not (Test-Path $languageKey)) {
+        New-Item -Path $languageKey -Force | Out-Null
     }
-    Set-WinUserLanguageList $list -Force -ErrorAction Stop
+    if (-not ((Get-Item $languageKey).GetValueNames() -contains '045B:0000045b')) {
+        New-ItemProperty -Path $languageKey -Name '045B:0000045b' -PropertyType DWord `
+            -Value 1 -Force | Out-Null
+    }
     $seeded = @(SinhalaFromRegistry)
     if ($seeded.Count -ne 1 -or $seeded[0].InputMethodTips -notcontains '045B:0000045b') {
         throw 'Could not seed the Windows Sinhala keyboard for the installer test.'
