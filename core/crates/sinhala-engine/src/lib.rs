@@ -135,9 +135,8 @@ impl Engine {
     /// shows now: some next letter turns the current render into one that
     /// does not keep it as a prefix. A lone `t` is unstable (`th` and `ta`
     /// both replace the ට්), while `tha` is stable - every extension only
-    /// appends. The host holds unstable renders briefly instead of typing
-    /// them out and correcting them, so a fast typist's transient states
-    /// never reach the document.
+    /// appends. The host can merge an unstable render with a following edit
+    /// that is already queued, without waiting for future input.
     pub fn unstable(&self) -> bool {
         if !self.mode.is_wired() || self.phonetic.is_empty() {
             return false;
@@ -197,8 +196,8 @@ mod tests {
 
     #[test]
     fn resolvable_prefixes_are_unstable() {
-        // A lone `t` can become `th` or `ta`, so holding its render saves
-        // the delete-and-retype of the correction.
+        // A lone `t` can become `th` or `ta`, so its render can be replaced
+        // by a following edit that is already queued.
         let mut engine = Engine::new(Mode::Phonetic);
         engine.feed_char('t');
         assert!(engine.unstable(), "t can still be rewritten");

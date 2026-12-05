@@ -29,6 +29,7 @@ namespace {
 const wchar_t* kPhrases[] = {
     L"ayubowan ",
     L"kohomada ",
+    L"pradhhaana ",
     L"istuti ",
     L"mage namaga ",
     L"nivasaka ",

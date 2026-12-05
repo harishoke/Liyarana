@@ -31,8 +31,7 @@ struct SinhalaResult {
     const std::uint16_t* utf16;
     std::size_t len;
     // Compose results only: a further keystroke could rewrite this render, so
-    // the host may hold the step instead of typing it out. Zero for every
-    // other kind.
+    // the host can merge it with a following queued step. Zero otherwise.
     std::uint32_t unstable;
 };
 

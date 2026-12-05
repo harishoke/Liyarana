@@ -18,7 +18,7 @@
 # window of its own with SendInput. On a runner the whole run is invisible; in
 # the sandbox it happens in the sandbox's own session.
 #
-#   .\verify-install.ps1 -Installer C:\dist\LiyanaSekara-0.5.2-setup.exe `
+#   .\verify-install.ps1 -Installer C:\dist\LiyanaSekara-0.5.3-setup.exe `
 #                        -TypingExe C:\build\typing_e2e.exe
 #
 # Every check prints "  ok: ..." or "  FAIL: ... -- reason". The last line is

@@ -4,7 +4,7 @@
 # throwaway Windows whose only door is that folder, and its window closes
 # itself when the run ends.
 #
-#   .\run-on-host.ps1 -Installer C:\path\to\LiyanaSekara-0.5.2-setup.exe
+#   .\run-on-host.ps1 -Installer C:\path\to\LiyanaSekara-0.5.3-setup.exe
 #
 # The checks are tests\e2e\verify-install.ps1 - the same script the workflows
 # run - so a pass here and a pass on the runner mean the same thing.
@@ -14,7 +14,10 @@ param(
     [string] $Installer,
 
     # platform\windows\hook\test\build\typing_e2e.exe unless said otherwise.
-    [string] $TypingExe = ''
+    [string] $TypingExe = '',
+
+    # Optional tab-separated input/expected corpus for a focused typing run.
+    [string] $TypingCorpus = ''
 )
 
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -25,6 +28,9 @@ New-Item -ItemType Directory -Force -Path $share | Out-Null
 
 if (-not $TypingExe) {
     $TypingExe = Join-Path $repo 'platform\windows\hook\test\build\typing_e2e.exe'
+}
+if ($TypingCorpus -and -not (Test-Path $TypingCorpus)) {
+    throw "typing corpus not found: $TypingCorpus"
 }
 
 Remove-Item (Join-Path $share 'results.txt') -ErrorAction SilentlyContinue
@@ -40,6 +46,9 @@ foreach ($file in @($Installer, $verify, $TypingExe)) {
     if ((Split-Path -Parent $source) -ne $share) {
         Copy-Item $source $share -Force
     }
+}
+if ($TypingCorpus) {
+    Copy-Item (Resolve-Path $TypingCorpus).Path (Join-Path $share 'typing-corpus.txt') -Force
 }
 Copy-Item (Join-Path $here 'run-tests.ps1') $share -Force
 if (-not (Test-Path (Join-Path $share 'typing_e2e.exe'))) {

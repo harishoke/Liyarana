@@ -26,8 +26,8 @@ namespace liyanasekara {
 // What the host owes the document for one keystroke. `app_key` means the raw
 // key belongs to the application and nothing is injected. `unstable` is set
 // only on compose steps whose render a further keystroke could rewrite: the
-// host may hold such a step briefly and merge it with the ones that follow,
-// so the transient states of a fast typist never reach the document.
+// host may merge it with later edits already queued, without waiting for
+// another keystroke before rendering.
 struct EditStep {
     size_t deletes = 0;
     std::wstring text;

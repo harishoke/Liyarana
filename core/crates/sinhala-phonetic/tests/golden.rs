@@ -63,6 +63,11 @@ fn conjuncts_use_zero_width_joiner() {
 }
 
 #[test]
+fn pradhhaana_keeps_the_aspirated_consonant_and_rakaransaya() {
+    assert_eq!(render("pradhhaana"), "ප්‍රධාන");
+}
+
+#[test]
 fn dead_r_before_a_consonant_keeps_the_plain_al_lakuna() {
     // The fixture's paragraphs spell every repaya as ර් + consonant, with no
     // joiner, and that is what the engine emits: karmaanthaya is කර්මාන්තය.
@@ -141,6 +146,16 @@ fn buffer_retracts_whole_keys() {
     assert_eq!(p.render(), "අ");
     assert!(p.backspace());
     assert!(!p.backspace());
+}
+
+#[test]
+fn reported_words_render_as_typed() {
+    // Cases reported from a field build: the rakaransaya must carry its ZWJ,
+    // and `dh`/`th` resolve only after the whole key is in.
+    assert_eq!(render("pradhhaana"), "ප්‍රධාන");
+    assert_eq!(render("prathiphala"), "ප්‍රතිඵල");
+    // The aspirated `thh` stays ථ: `prathhipala` is a different word.
+    assert_eq!(render("prathhipala"), "ප්‍රථිපල");
 }
 
 #[test]

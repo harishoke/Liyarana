@@ -14,7 +14,9 @@ function Finish($code) {
     exit $code
 }
 
-$installer = Get-ChildItem $share -Filter '*-setup.exe' | Select-Object -First 1
+$installer = Get-ChildItem $share -Filter '*-setup.exe' |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1
 if ($null -eq $installer) {
     Set-Content -Path $results -Value @('FAIL: no *-setup.exe in the share folder', 'RESULT: FAIL') -Encoding UTF8
     Finish 1
@@ -31,6 +33,10 @@ $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $verify,
                '-Installer', $installer.FullName, '-ResultsFile', $results)
 if (Test-Path $typing) {
     $arguments += @('-TypingExe', $typing)
+}
+$corpus = Join-Path $share 'typing-corpus.txt'
+if (Test-Path $corpus) {
+    $arguments += @('-TypingCorpus', $corpus)
 }
 
 & powershell @arguments

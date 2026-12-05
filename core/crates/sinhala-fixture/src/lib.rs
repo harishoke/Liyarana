@@ -450,7 +450,6 @@ pub fn run_all() -> Vec<Case> {
     run_automated_fixture(&mut results);
     results
 }
-
 /// The cases the engine got wrong, errata excluded.
 pub fn failures(results: &[Case]) -> Vec<&Case> {
     results.iter().filter(|case| !case.ok).collect()

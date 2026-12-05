@@ -52,6 +52,7 @@ component ToggleRow inherits Rectangle {
     background: transparent;
 
     VerticalLayout {
+        width: parent.width - 56px;
         padding-left: 0;
         padding-right: 0;
         alignment: center;
@@ -106,6 +107,7 @@ component ChoiceRow inherits Rectangle {
     background: transparent;
 
     VerticalLayout {
+        width: parent.width - 56px;
         alignment: center;
         Text {
             text: root.text;
@@ -178,9 +180,10 @@ component PageTitle inherits Text {
 }
 
 component SectionTitle inherits Text {
+    in property <bool> dark;
     font-size: 12px;
     font-weight: 700;
-    color: #8a9099;
+    color: dark ? #b2b8c2 : #626975;
     height: 26px;
 }
 
@@ -283,83 +286,85 @@ export component AppWindow inherits Window {
                 spacing: 6px;
 
                 // ---- General ----
-                if page == 0 : VerticalLayout {
-                    spacing: 2px;
-                    PageTitle {
-                        text: "General";
-                        color: dark ? #e8eaed : #1a1c1f;
-                        height: 34px;
-                    }
+                if page == 0 : ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        PageTitle {
+                            text: "General";
+                            color: dark ? #e8eaed : #1a1c1f;
+                            height: 34px;
+                        }
 
-                    SectionTitle { text: "TYPING"; height: 28px; }
-                    ChoiceRow {
-                        text: "Phonetic";
-                        detail: "Type Singlish and the Sinhala letters appear.";
-                        checked: mode == 0;
-                        dark: dark;
-                        clicked => { choose-mode(0); }
-                    }
-                    ChoiceRow {
-                        text: "FM Abhaya";
-                        detail: "Same phonetic typing, rendered at the FM Abhaya font's ASCII positions.";
-                        checked: mode == 1;
-                        dark: dark;
-                        clicked => { choose-mode(1); }
-                    }
+                        SectionTitle { text: "TYPING"; dark: dark; height: 28px; }
+                        ChoiceRow {
+                            text: "Phonetic";
+                            detail: "Type Singlish and the Sinhala letters appear.";
+                            checked: mode == 0;
+                            dark: dark;
+                            clicked => { choose-mode(0); }
+                        }
+                        ChoiceRow {
+                            text: "FM Abhaya";
+                            detail: "Same phonetic typing, rendered at the FM Abhaya font's ASCII positions.";
+                            checked: mode == 1;
+                            dark: dark;
+                            clicked => { choose-mode(1); }
+                        }
 
-                    SectionTitle { text: "SHORTCUTS"; height: 28px; }
-                    ToggleRow {
-                        text: "Ctrl+Alt+L switches the input path";
-                        detail: "";
-                        checked: ctrl-alt-l;
-                        dark: dark;
-                        toggled => { toggle-hotkey(); }
-                    }
-                    ToggleRow {
-                        text: "A double tap of Shift switches one word";
-                        detail: "";
-                        checked: double-tap-shift;
-                        dark: dark;
-                        toggled => { toggle-shift(); }
-                    }
+                        SectionTitle { text: "SHORTCUTS"; dark: dark; height: 28px; }
+                        ToggleRow {
+                            text: "Ctrl+Alt+L switches the input path";
+                            detail: "";
+                            checked: ctrl-alt-l;
+                            dark: dark;
+                            toggled => { toggle-hotkey(); }
+                        }
+                        ToggleRow {
+                            text: "A double tap of Shift switches one word";
+                            detail: "";
+                            checked: double-tap-shift;
+                            dark: dark;
+                            toggled => { toggle-shift(); }
+                        }
 
-                    SectionTitle { text: "APPEARANCE"; height: 28px; }
-                    ChoiceRow {
-                        text: "Follow the system";
-                        detail: "";
-                        checked: theme == 0;
-                        dark: dark;
-                        clicked => { choose-theme(0); }
-                    }
-                    ChoiceRow {
-                        text: "Light";
-                        detail: "";
-                        checked: theme == 1;
-                        dark: dark;
-                        clicked => { choose-theme(1); }
-                    }
-                    ChoiceRow {
-                        text: "Dark";
-                        detail: "";
-                        checked: theme == 2;
-                        dark: dark;
-                        clicked => { choose-theme(2); }
-                    }
+                        SectionTitle { text: "APPEARANCE"; dark: dark; height: 28px; }
+                        ChoiceRow {
+                            text: "Follow the system";
+                            detail: "";
+                            checked: theme == 0;
+                            dark: dark;
+                            clicked => { choose-theme(0); }
+                        }
+                        ChoiceRow {
+                            text: "Light";
+                            detail: "";
+                            checked: theme == 1;
+                            dark: dark;
+                            clicked => { choose-theme(1); }
+                        }
+                        ChoiceRow {
+                            text: "Dark";
+                            detail: "";
+                            checked: theme == 2;
+                            dark: dark;
+                            clicked => { choose-theme(2); }
+                        }
 
-                    SectionTitle { text: "STARTUP"; height: 28px; }
-                    ToggleRow {
-                        text: "Start LiyanaSekara when I sign in";
-                        detail: "";
-                        checked: run-at-signin;
-                        dark: dark;
-                        toggled => { toggle-run(); }
-                    }
-                    ToggleRow {
-                        text: "Check for updates once a session";
-                        detail: "";
-                        checked: startup-check;
-                        dark: dark;
-                        toggled => { toggle-startup(); }
+                        SectionTitle { text: "STARTUP"; dark: dark; height: 28px; }
+                        ToggleRow {
+                            text: "Start LiyanaSekara when I sign in";
+                            detail: "";
+                            checked: run-at-signin;
+                            dark: dark;
+                            toggled => { toggle-run(); }
+                        }
+                        ToggleRow {
+                            text: "Check for updates once a session";
+                            detail: "";
+                            checked: startup-check;
+                            dark: dark;
+                            toggled => { toggle-startup(); }
+                        }
                     }
                 }
 
@@ -444,13 +449,6 @@ export component AppWindow inherits Window {
                         dark: dark;
                         open(url) => { open-url(url); }
                     }
-                    ToggleRow {
-                        text: "Check for updates once a session";
-                        detail: "";
-                        checked: startup-check;
-                        dark: dark;
-                        toggled => { toggle-startup(); }
-                    }
                 }
 
                 // ---- About ----
@@ -474,7 +472,7 @@ export component AppWindow inherits Window {
                         height: 24px;
                     }
                     Rectangle { height: 8px; background: transparent; }
-                    SectionTitle { text: "CREDITS"; height: 26px; }
+                    SectionTitle { text: "CREDITS"; dark: dark; height: 26px; }
                     Text {
                         text: "Designed and developed by Ashen Nethsara";
                         color: dark ? #e8eaed : #1a1c1f;

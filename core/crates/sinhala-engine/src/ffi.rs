@@ -29,8 +29,7 @@ pub struct SinhalaResult {
     /// Length in code units, excluding the terminator.
     pub len: usize,
     /// Compose results only: a further keystroke could rewrite this render,
-    /// so the host may hold the step instead of typing it out. Zero for every
-    /// other kind.
+    /// so the host can merge it with a following queued step. Zero otherwise.
     pub unstable: u32,
 }
 

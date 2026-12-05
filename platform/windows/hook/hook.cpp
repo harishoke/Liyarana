@@ -59,11 +59,10 @@ constexpr UINT kRenderMessage = WM_APP + 1;
 constexpr UINT kTrayMessage = WM_APP + 2;
 constexpr UINT kTrayId = 1;
 constexpr UINT kMenuSinhala = 1;
-constexpr UINT kMenuEnglish = 2;
-constexpr UINT kMenuExit = 3;
-constexpr UINT kMenuSettings = 4;
-constexpr UINT kMenuModePhonetic = 5;
-constexpr UINT kMenuModeLegacy = 6;
+constexpr UINT kMenuExit = 2;
+constexpr UINT kMenuSettings = 3;
+constexpr UINT kMenuModePhonetic = 4;
+constexpr UINT kMenuModeLegacy = 5;
 
 // Two Shift taps closer than this switch the input language.
 constexpr ULONGLONG kDoubleTapMs = 400;
@@ -72,16 +71,6 @@ constexpr ULONGLONG kDoubleTapMs = 400;
 // immediate after Win+Space, long enough to stay invisible.
 constexpr UINT kLanguagePollMs = 200;
 constexpr UINT_PTR kLanguageTimer = 1;
-
-// A render that a further keystroke could rewrite is held instead of typed
-// out: the next key usually settles it, and one merged update reaches the
-// document where the transient states of a fast typist would each have cost
-// a delete-and-retype round trip. The hold ends on a key gap - the typist has
-// stopped correcting, the intermediate may as well show - or on the cap, so
-// the screen never trails the fingers by more than a quarter second.
-constexpr UINT kHoldGapMs = 120;
-constexpr UINT kHoldCapMs = 250;
-constexpr UINT_PTR kHoldTimer = 2;
 
 // The startup update check waits until after login has settled; the hook does
 // not need it, and it keeps the first seconds of a session quiet.
@@ -135,6 +124,8 @@ void Log(const wchar_t* format, ...) {
 // One screen update: delete this many characters, then type this text. The stamp
 // is when the key that caused it arrived, so a slow round trip is visible.
 // `unstable` marks a compose render that a further keystroke could rewrite.
+// Such jobs can be merged with later edits already queued, without waiting for
+// another keystroke before rendering.
 struct RenderJob {
     size_t deletes;
     std::wstring text;
@@ -305,11 +296,9 @@ void Render(size_t deletes, const std::wstring& text) {
     }
 }
 
-// The held render, if any. Held jobs are merged into one before they go out.
+// The pending render batch. Jobs already queued are merged before they go out.
 RenderJob g_hold{0, std::wstring(), 0, false};
 bool g_holding = false;
-ULONGLONG g_hold_started = 0;
-ULONGLONG g_hold_last_key = 0;
 int g_hold_merged = 0;
 
 // Two queued jobs become one through the step algebra.
@@ -344,12 +333,11 @@ void SendJob(RenderJob job) {
     }
 }
 
-// Types out the held render, if one is being held.
+// Types out the pending render batch, if one is being held.
 void FlushHold() {
     if (!g_holding) {
         return;
     }
-    KillTimer(g_pump, kHoldTimer);
     g_holding = false;
     SendJob(g_hold);
     g_hold_merged = 0;
@@ -360,40 +348,43 @@ void DrainJobs() {
     while (!g_jobs.empty()) {
         const RenderJob job = g_jobs.front();
         g_jobs.pop_front();
-        if (!job.unstable) {
-            // A settled or committing step decides the composition's fate:
-            // whatever is held describes the same word, so it goes out
-            // first, in order, ahead of this one.
+        if (!job.unstable && !g_holding) {
             FlushHold();
             SendJob(job);
             continue;
         }
-        // The render may still be rewritten: hold it, merging with whatever
-        // is already held so the document only ever sees the settled state.
+        // Merge with queued edits that may replace this render, but don't wait
+        // for future input before sending the latest state.
         const bool was_holding = g_holding;
         const RenderJob merged = was_holding ? MergeJobs(g_hold, job) : job;
-        if (!was_holding) {
-            g_holding = true;
-            g_hold_started = GetTickCount64();
+        if (g_verbose && was_holding) {
+            std::wstring before;
+            for (wchar_t unit : g_hold.text) {
+                before += std::to_wstring(static_cast<unsigned>(unit));
+                before.push_back(L' ');
+            }
+            std::wstring incoming;
+            for (wchar_t unit : job.text) {
+                incoming += std::to_wstring(static_cast<unsigned>(unit));
+                incoming.push_back(L' ');
+            }
+            std::wstring out;
+            for (wchar_t unit : merged.text) {
+                out += std::to_wstring(static_cast<unsigned>(unit));
+                out.push_back(L' ');
+            }
+            Log(L"merge: hold(d=%zu t=[%s]) + job(d=%zu t=[%s]) = d=%zu t=[%s]",
+                g_hold.deletes, before.c_str(), job.deletes, incoming.c_str(),
+                merged.deletes, out.c_str());
         }
+        g_holding = true;
         g_hold_merged = was_holding ? g_hold_merged + 1 : 1;
         g_hold = merged;
-        g_hold_last_key = GetTickCount64();
+        if (!job.unstable) {
+            FlushHold();
+        }
     }
-    if (!g_holding) {
-        return;
-    }
-    const ULONGLONG now = GetTickCount64();
-    const ULONGLONG held = now - g_hold_started;
-    const ULONGLONG since_key = now - g_hold_last_key;
-    if (held >= kHoldCapMs || since_key >= kHoldGapMs) {
-        FlushHold();
-        return;
-    }
-    // Fire at whichever deadline comes first: the key gap or the cap.
-    const UINT wait = held + kHoldGapMs > kHoldCapMs ? static_cast<UINT>(kHoldCapMs - held)
-                                                    : static_cast<UINT>(kHoldGapMs - since_key);
-    SetTimer(g_pump, kHoldTimer, wait, nullptr);
+    FlushHold();
 }
 
 void PostRender() {
@@ -454,8 +445,7 @@ void DropComposition(const wchar_t* reason, bool cancel_shift_tap) {
     // would delete somewhere else, so they never go out.
     g_jobs.clear();
     if (g_holding) {
-        // The held render describes the same abandoned word.
-        KillTimer(g_pump, kHoldTimer);
+        // The pending batch describes the same abandoned word.
         g_holding = false;
         g_hold_merged = 0;
     }
@@ -936,8 +926,6 @@ void ShowTrayMenu() {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (g_enabled ? MF_CHECKED : 0), kMenuSinhala,
                 L"Sinhala\tCtrl+Alt+L");
-    AppendMenuW(menu, MF_STRING | (g_enabled ? 0 : MF_CHECKED), kMenuEnglish, L"English");
-    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu,
                 MF_STRING | (g_config.mode == liyanasekara::config::kModeLegacy
@@ -965,9 +953,6 @@ void ShowTrayMenu() {
     switch (command) {
         case kMenuSinhala:
             SetEnabled(true);
-            break;
-        case kMenuEnglish:
-            SetEnabled(false);
             break;
         case kMenuModePhonetic:
         case kMenuModeLegacy: {
@@ -1004,9 +989,6 @@ LRESULT CALLBACK PumpProc(HWND window, UINT message, WPARAM wparam, LPARAM lpara
                 // One check per session, a moment after the hook is up.
                 KillTimer(g_pump, kUpdateTimer);
                 CheckForUpdates(false);
-            } else if (wparam == kHoldTimer) {
-                // The held render's gap or cap deadline arrived.
-                FlushHold();
             }
             return 0;
         case liyanasekara::updater::kMsgChecked:
