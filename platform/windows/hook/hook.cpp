@@ -682,13 +682,21 @@ LRESULT CALLBACK KeyboardProc(int code, WPARAM wparam, LPARAM lparam) {
     // double tap. This has to be seen even while English is selected, or there
     // would be no way back.
     if ((info->flags & LLKHF_UP) != 0) {
-        // A Space released with Win held cycled the input language. With two
-        // layouts installed the new one is the other of the pair, and it is
-        // known here - before the application's thread has caught up, which is
-        // what decides the language of the first key after the switch.
-        if (vk == VK_SPACE && (Down(VK_LWIN) || Down(VK_RWIN)) && LanguagePairKnown()) {
+        // A Space released with Win held cycled the input language. This is the
+        // one gesture that says which keyboard to follow from now on, so it is
+        // answered whatever the layout list holds: the remembered language is
+        // dropped and read again, which is what makes it effective when the
+        // language selected is the one the hook already had - the case left
+        // behind by a manual toggle taken while English was selected. With
+        // exactly two layouts the new one is also predicted here, before the
+        // application's thread has caught up, which decides the language of the
+        // first key after the switch.
+        if (vk == VK_SPACE && (Down(VK_LWIN) || Down(VK_RWIN))) {
             const LANGID current = g_have_language ? g_language : ForegroundLanguage();
-            if (current != 0) {
+            g_language_settles_at = 0;
+            g_have_language = false;
+            g_language = 0;
+            if (current != 0 && LanguagePairKnown()) {
                 const LANGID next =
                     current == g_layout_pair[0] ? g_layout_pair[1] : g_layout_pair[0];
                 g_language = next;
@@ -824,9 +832,9 @@ void RunInstaller(const std::wstring& path) {
     exec.cbSize = sizeof(exec);
     exec.lpVerb = L"runas";
     exec.lpFile = path.c_str();
-    // /SILENT skips the questions but still shows progress, which is the
-    // right amount of ceremony for an update the user just asked for.
-    exec.lpParameters = L"/SILENT";
+    // Updates use the same installer choices as a fresh install so the user
+    // can decide whether other Sinhala input methods stay in the language list.
+    exec.lpParameters = nullptr;
     exec.nShow = SW_SHOWNORMAL;
     if (!ShellExecuteExW(&exec)) {
         Log(L"update: launching installer failed error=%lu", GetLastError());
@@ -1043,11 +1051,9 @@ bool CreatePumpWindow(HINSTANCE instance) {
 // The mark ships next to the executable, so the tray shows LiyanaSekara's own icon
 // both from an installed copy and from a local build. A resource icon would need
 // rc.exe, which the local SDK does not carry.
-// A stray plain "Sinhala keyboard" can reappear under si after a re-register
-// race the installer cannot fully win, so the hook heals the list on start:
-// enable-input.ps1 -Normalize checks it and fixes it only when something
-// crept in. Nothing is asked of the user; a missing script (a local build) is
-// not an error.
+// The hook checks the user's Sinhala input list on start:
+// enable-input.ps1 -Normalize follows the cleanup choice saved by Setup and
+// repairs only that list. A missing script (a local build) is not an error.
 void NormalizeInputList() {
     wchar_t module[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);

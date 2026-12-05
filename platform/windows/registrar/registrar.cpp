@@ -108,9 +108,8 @@ bool CallRegsvr32(const wchar_t* regsvr32, const wchar_t* dll_path, bool uninsta
     return exit_code == 0;
 }
 
-// Asks TSF which text services it believes exist for a language. This is the
-// same enumeration the language settings keyboard list is built from, so a
-// profile listed here is one the user can select.
+// Asks TSF which input profiles exist for a language. This catalog is separate
+// from the current user's language-list entries.
 void ListProfiles(LANGID langid) {
     ITfInputProcessorProfiles* profiles = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
@@ -145,7 +144,9 @@ void ListProfiles(LANGID langid) {
     ULONG fetched = 0;
     while (enumerator->Next(1, &profile, &fetched) == S_OK && fetched == 1) {
         ++total;
-        const bool is_ours = IsEqualCLSID(profile.clsid, kClsidValue);
+        const bool is_ours = profile.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR &&
+                             IsEqualCLSID(profile.clsid, kClsidValue) &&
+                             IsEqualGUID(profile.guidProfile, kProfileUnicode);
         if (is_ours) {
             ++ours;
         }
@@ -172,8 +173,8 @@ void ListProfiles(LANGID langid) {
         }
     }
 
-    std::wprintf(L"0x%04x profiles: %u total, %u from LiyanaSekara (%s)\n", langid, total, ours,
-                 ours == 1 ? L"the one registered mode" : L"expected 1");
+    std::wprintf(L"0x%04x profiles: %u total, %u branded LiyanaSekara profile (%s)\n", langid,
+                 total, ours, ours == 1 ? L"the one registered layout" : L"expected 1");
     if (ours != 1) {
         ++Failures;
     }
@@ -219,10 +220,8 @@ void Activate(bool disable) {
     profiles->Release();
 }
 
-// Enables or disables a raw keyboard-layout profile for this user, the way the
-// language list does when a keyboard is added or removed. A layout left enabled
-// here keeps showing in Win+Space even after every registry entry for it is
-// gone, and only TSF knows where it keeps the flag.
+// Enables a raw keyboard-layout profile for this user when restoring the stock
+// Sinhala layout on uninstall.
 void SetLayout(bool enable, LANGID langid, HKL hkl) {
     ITfInputProcessorProfiles* profiles = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,

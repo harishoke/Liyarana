@@ -2239,7 +2239,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 
 [[package]]
 name = "liyanasekara-settings"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "sinhala-tables",
  "slint",
@@ -3583,14 +3583,14 @@ dependencies = [
 
 [[package]]
 name = "sinhala-cli"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "sinhala-engine",
 ]
 
 [[package]]
 name = "sinhala-engine"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "sinhala-phonetic",
  "sinhala-tables",
@@ -3598,7 +3598,7 @@ dependencies = [
 
 [[package]]
 name = "sinhala-fixture"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "serde_json",
  "sinhala-engine",
@@ -3608,14 +3608,14 @@ dependencies = [
 
 [[package]]
 name = "sinhala-phonetic"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "sinhala-tables",
 ]
 
 [[package]]
 name = "sinhala-tables"
-version = "0.5.3"
+version = "0.6.0"
 
 [[package]]
 name = "siphasher"

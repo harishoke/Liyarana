@@ -45,6 +45,14 @@ jobs:
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64
           cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp platform\windows\hook\updater.cpp platform\windows\hook\config.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib gdi32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib winhttp.lib comctl32.lib advapi32.lib synchronization.lib /SUBSYSTEM:WINDOWS
+      - name: Build branded TSF profile
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64 || exit /b 1
+          if not exist tsf-build mkdir tsf-build
+          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 /Fo:tsf-build\ /Fd:tsf-build\ /LD /Fe:tip_x64.dll platform\windows\tsf\src\dllmain.cpp platform\windows\tsf\src\text_service.cpp platform\windows\tsf\src\log.cpp platform\windows\tsf\src\tsf.def target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /link uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
       - name: Run the typing stress test
         # The hook's composition bookkeeping against a reference model: reported
         # regressions become scenario names, and the fuzz keeps the optimized
@@ -99,16 +107,15 @@ jobs:
           }
 
       - name: Build the switcher enumerator
-        # registrar.exe profiles prints the TSF input-processor profiles the
-        # language switcher draws. That is the only view that shows a second
-        # Sinhala keyboard: it is not a language-list entry, so the list checks
-        # pass while Win+Space lists two.
+        # registrar.exe profiles prints the keyboard-layout profiles the
+        # language switcher draws, alongside any TSF input-processor profiles.
         shell: cmd
         run: |
           set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
           call "%VCVARS%" x64
           cl /nologo /EHsc /std:c++20 /MT /O2 /W4 platform\windows\registrar\registrar.cpp /Fe:registrar.exe /link ole32.lib oleaut32.lib uuid.lib user32.lib advapi32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+          copy /Y registrar.exe liyanasekara-profile.exe
 
       - uses: actions/upload-artifact@v4
         with:
@@ -128,6 +135,8 @@ jobs:
           path: |
             liyanasekara-hook.exe
             liyanasekara.ico
+            liyanasekara-profile.exe
+            tip_x64.dll
           if-no-files-found: error
 
   installer:
@@ -174,8 +183,8 @@ jobs:
   installed:
     # The setup, run the way a user runs it, on a machine nobody is looking at.
     # Every release is gated on this job: it is the evidence that the file the
-    # release attaches actually installs, leaves one Sinhala keyboard, starts
-    # its two programs, types, and uninstalls cleanly.
+    # release attaches installs the branded profile, honors both choices for
+    # other Sinhala methods, types, and uninstalls cleanly.
     needs: [installer, hook]
     runs-on: windows-2022
     steps:
@@ -200,5 +209,12 @@ jobs:
           $setup = Get-ChildItem 'setup' -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'no installer in the artifact' }
           Write-Output ("installing " + $setup.Name)
-          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\typing\registrar.exe'
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\typing\registrar.exe' -RemoveSystemSinhala
           if ($LASTEXITCODE -ne 0) { throw "the installed software failed its checks ($LASTEXITCODE)" }
+      - name: Verify the unchecked cleanup choice preserves Sinhala methods
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem 'setup' -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'no installer in the artifact' }
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\typing\registrar.exe' -KeepExistingSinhala
+          if ($LASTEXITCODE -ne 0) { throw "the preserve-existing check failed ($LASTEXITCODE)" }

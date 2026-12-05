@@ -4,9 +4,13 @@ Sinhala input method for Windows 10/11: type Singlish and get Sinhala Unicode in
 The supported input path is the low-level keyboard hook in `platform/windows/hook`. It uses the
 Rust engine and injects Unicode text, runs at sign-in, and toggles with `Ctrl+Alt+L`.
 
-The installer adds Sinhala with one stock Windows keyboard entry and removes stale substitute,
-private-layout, and TSF registrations left by older builds. The old TSF implementation is not built
-or shipped.
+The installer adds one branded **LiyanaSekara** TSF profile under Sinhala, including its own logo
+in the Win+Space switcher. During installs and updates, a selected-by-default option removes other
+Sinhala input methods from the current user's Sinhala list and stale per-user layout mappings;
+clearing it preserves existing methods. A separate, unchecked option removes the Sinhala - Wij 9
+and Helakuru keyboard registrations system-wide; setup backs them up and restores them on uninstall.
+Windows' own Sinhala layout stays, because the Sinhala language needs it as the base its profile
+rides on. English US is not targeted.
 
 The transliteration engine is pure Rust with no Windows dependency, so every mapping rule is
 testable on any platform. The C++ layers only translate keystrokes.
@@ -20,16 +24,16 @@ core/crates/sinhala-engine     mode router and C ABI used by the Windows hook
 core/crates/sinhala-cli        headless harness for testing mappings
 platform/windows/hook          keyboard hook host, the working input path
 platform/windows/shared        C ABI shared with the engine
-platform/windows/tsf           retired TSF implementation; installer cleanup only
-platform/windows/registrar     diagnostic tool for retired TSF profiles
+platform/windows/tsf           branded TSF profile and per-user language-list setup
+platform/windows/registrar     diagnostic tool for TSF profile enumeration
 platform/windows/installer     Inno Setup installer, built on a tag
 ```
 
 ## Using it
 
 Install the published build: the [releases page](https://github.com/harishoke/liyanasekara/releases/latest)
-holds `LiyanaSekara-<version>-setup.exe`. It copies the app to Program Files, adds Sinhala with one
-stock keyboard entry, cleans up registrations from older builds, and starts the host when you sign in.
+holds `LiyanaSekara-<version>-setup.exe`. It copies the app to Program Files, adds Sinhala with the
+branded LiyanaSekara profile, and starts the host when you sign in.
 Run it from the repository instead:
 
 ```
@@ -41,11 +45,10 @@ Switch keyboards the way Windows does: **Win+Space**. Choose the Sinhala languag
 Sinhala (`ayubowan ` → **අයුබොවන්**); choose English and it is plain English again. Nothing else to
 learn, and the language indicator Windows already shows is the status.
 
-The Sinhala keyboard is Windows' own unsubstituted layout; the hook reads keys and injects Unicode
-directly, so it does not need a second product keyboard or layout substitution. For a single word
-in the other script without leaving the language, `Ctrl+Alt+L` or a double tap of `Shift` toggles
-until the next Win+Space; the tray menu can enable Sinhala and **Settings...** opens the window.
-Use **Win+Space** to switch back to English.
+The branded TSF profile supplies the name and icon Windows displays; the hook remains responsible
+for reading keys and injecting Unicode. For a single word in the other script without leaving the language,
+`Ctrl+Alt+L` or a double tap of `Shift` toggles until the next Win+Space; the tray menu can enable
+Sinhala and **Settings...** opens the window. Use **Win+Space** to switch back to English.
 
 Typists using documents formatted with FM Abhaya can switch to **FM Abhaya mode** from the tray
 menu or Settings. Input remains phonetic; the engine renders the typed text using FM Abhaya's legacy
@@ -87,6 +90,7 @@ system-wide: `.toolchain/sdk` holds the SDK from the NuGet packages
 ```
 cargo build --release -p sinhala-engine --target x86_64-pc-windows-msvc
 platform/windows/hook/build.sh x64          # produces build/liyanasekara-hook.exe
+platform/windows/tsf/build.sh x64           # produces build/tip_x64.dll and its profile icon
 ```
 
 The hook's typing bookkeeping has its own stress test: `platform/windows/hook/test/stress.cpp`
@@ -96,13 +100,11 @@ reported mid-word click bug at every caret position and fuzzes 60 000 keystrokes
 every push.
 
 What a user actually gets is checked by `tests/e2e/verify-install.ps1`: it runs the setup with
-`/SILENT` and then asserts what the machine ends up with - the installed files, exactly one Sinhala
-keyboard in the language list, no substitute entry, no retired layout or text service left behind,
-the tray host running with the hook installed, the settings window starting and staying up,
-`typing_e2e` typing a phrase through the installed hook, and the uninstall taking all of it away
-again. The workflows run it on every push, and around every release: once against the setup that is
-about to be attached, and once against the file the release serves afterwards. All of that happens
-on a runner, so nothing opens on the machine being worked on.
+`/SILENT` and then asserts the branded TSF profile and icon, the cleanup choice in the user's
+Sinhala list, optional system-wide built-in layout removal and backup restoration, stale per-user
+layout cleanup, migration away from old private layouts, the tray host, settings window, typing
+through the installed hook, and restoration of the stock Sinhala layout on uninstall. The workflows
+run it on every push and around every release, on a runner rather than the machine being worked on.
 
 The installed-hook test types the paired input and expected output from
 `tests/typing_test.md` with fast human-like timing, uppercase Shift presses, and occasional
@@ -113,7 +115,7 @@ For the cases that need a real desktop session, `tests/sandbox` runs the same sc
 throwaway Windows Sandbox:
 
 ```
-tests\sandbox\run-on-host.ps1 -Installer C:\dist\LiyanaSekara-0.5.3-setup.exe
+tests\sandbox\run-on-host.ps1 -Installer C:\dist\LiyanaSekara-0.6.0-setup.exe
 ```
 
 It copies the setup, the checks and `typing_e2e.exe` (compiled like `stress.cpp`, against the engine

@@ -48,4 +48,10 @@ mkdir -p build
 # The tray reads the mark from an icon file beside the executable.
 cp "$REPO_MSYS/assets/brand/liyanasekara.ico" build/liyanasekara.ico
 
+# The host repairs the user's Sinhala language list on start, by running the
+# script beside the executable. Staging it here is what keeps that repair the
+# current one: a copy left over from an older build once rewrote the list to the
+# stock Windows Sinhala layout, which the system-wide cleanup option removes.
+cp ../tsf/enable-input.ps1 build/enable-input.ps1
+
 echo "built build/$OUT.exe"

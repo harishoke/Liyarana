@@ -3,7 +3,28 @@
 Every released version of LiyanaSekara, newest first. The release notes on
 GitHub are the matching section below, with install instructions appended.
 
-## Unreleased
+## 0.6.0 - 2026-12-05
+
+- Fixed: Win+Space ends a manual toggle. A Ctrl+Alt+L or double-Shift switch taken while English was
+  selected left the hook converting English for the rest of the session, because it waited for a
+  language change that never came - the language it would have changed to was the one it already
+  remembered. The gesture now drops the remembered language and re-reads the keyboard, and it does so
+  even when the layout list is not the clean pair the prediction needs.
+- Fixed: the system-wide installer option no longer removes Windows' own Sinhala layout. The Sinhala
+  language needs that layout as the base its branded profile rides on; without it the language has no
+  keyboard layout at all, Win+Space leaves the thread in the language it came from, and nothing types
+  Sinhala. The option takes out the Wij 9 and Helakuru keyboards, and setup restores the stock layout
+  on machines where an earlier version removed it.
+- Restored the branded LiyanaSekara TSF profile and logo in Windows' keyboard switcher. Setup now
+  offers a current-user-only option to remove other Sinhala input methods, including during updates.
+  The selected preference is retained by the app's input-list repair; cleanup also removes stale
+  per-user layout mappings and restores the stock Sinhala layout when the app is uninstalled.
+- Added a separate, unchecked system-wide installer option for removing the Sinhala - Wij 9 and
+  Helakuru keyboard registrations. Setup backs up the registrations and restores them on uninstall;
+  English US is not targeted.
+- A local hook build now stages the current input-list repair script beside the executable, instead of
+  whatever copy happened to be left there. An older copy rewrote the Sinhala language list to a layout
+  that a cleanup option had removed, which left the language with no keyboard at all.
 
 ## 0.5.3 - 2026-12-05
 

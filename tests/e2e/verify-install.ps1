@@ -1,5 +1,5 @@
-# Installs LiyanaSekara's setup silently and checks what the machine is left
-# with, in the order a user meets it: the files, the language list, the tray
+# Installs LiyanaSekara's setup silently with the default keyboard-cleanup task
+# selected and checks what the machine is left with: the files, language list, tray
 # host, the settings window, typing, and finally the uninstall.
 #
 # This is the one description of "the software works when installed", and three
@@ -12,13 +12,13 @@
 #   tests/sandbox/run-tests.ps1   on a machine whose desktop must not be
 #                                 disturbed, inside a throwaway Windows
 #
-# Nothing here asks a question or waits for a click: the installer runs with
-# /SILENT (the same quiet path the tray host's updater takes), the settings
+# Nothing here waits for a click: the installer runs with /SILENT, selecting the
+# cleanup task's recommended default. The settings
 # window is started and closed from the script, and the typing test drives a
 # window of its own with SendInput. On a runner the whole run is invisible; in
 # the sandbox it happens in the sandbox's own session.
 #
-#   .\verify-install.ps1 -Installer C:\dist\LiyanaSekara-0.5.3-setup.exe `
+#   .\verify-install.ps1 -Installer C:\dist\LiyanaSekara-0.6.0-setup.exe `
 #                        -TypingExe C:\build\typing_e2e.exe
 #
 # Every check prints "  ok: ..." or "  FAIL: ... -- reason". The last line is
@@ -41,9 +41,8 @@ param(
     [string] $TypingCorpus = '',
 
     # registrar.exe from platform\windows\registrar. Given, the run also prints
-    # what the language switcher draws - the TSF profile enumeration, which is
-    # not the same thing as the language list - and fails on a second Sinhala
-    # keyboard there.
+    # what the language switcher draws - the profile enumeration, which is not
+    # the same thing as the language list - and verifies the branded TSF profile.
     [string] $Registrar = '',
 
     # Leave the install in place instead of uninstalling at the end. The
@@ -52,13 +51,65 @@ param(
     [switch] $SkipUninstall,
 
     # A second copy of the report, appended, for the sandbox's share folder.
-    [string] $ResultsFile = ''
+    [string] $ResultsFile = '',
+
+    # Exercise the unchecked installer option and verify that a pre-existing
+    # Windows Sinhala keyboard remains in the current user's list.
+    [switch] $KeepExistingSinhala,
+
+    # Exercise the separate system-wide option and verify backup restoration
+    # during uninstall.
+    [switch] $RemoveSystemSinhala
 )
 
 $ErrorActionPreference = 'Continue'
 $script:Pass = $true
 $app = Join-Path $env:ProgramFiles 'LiyanaSekara'
 $clsid = '{A7C3F1D2-5B41-4E8C-9F60-2D8B4E1A7C33}'
+$profileGuid = '{6E1B9A40-2C77-4B0E-8F51-9A3C5D2E7B10}'
+$stockLayoutId = '0000045b'
+$prototypeLayoutId = 'e7a1045b'
+$brandedTip = '045B:' + $clsid + $profileGuid
+$legacyLayoutId = 'a001045b'
+$legacyLayoutKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\' + $legacyLayoutId
+$prototypeLayoutKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\' + $prototypeLayoutId
+$systemLayoutIds = @('0000045b', '0001045b', 'a000045b')
+# The stock Sinhala layout is the base the Sinhala language rides on, so the
+# system-wide option keeps it and only the two extra keyboards go.
+$removedLayoutIds = @('0001045b', 'a000045b')
+$systemLayoutRoot = 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts'
+$systemLayoutState = @{}
+
+function Get-SystemLayoutSnapshot([string] $layoutId) {
+    $path = Join-Path $systemLayoutRoot $layoutId
+    if (-not (Test-Path $path)) { return $null }
+
+    $key = Get-Item $path
+    $values = [ordered]@{}
+    foreach ($name in @($key.GetValueNames() | Sort-Object)) {
+        $values[$name] = [ordered]@{
+            Kind = $key.GetValueKind($name).ToString()
+            Value = $key.GetValue(
+                $name,
+                $null,
+                [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+            )
+        }
+    }
+
+    $children = [ordered]@{}
+    foreach ($name in @($key.GetSubKeyNames() | Sort-Object)) {
+        $children[$name] = Get-SystemLayoutSnapshot ($layoutId + '\' + $name)
+    }
+    return ConvertTo-Json -InputObject ([ordered]@{
+        Values = $values
+        Children = $children
+    }) -Compress -Depth 10
+}
+
+foreach ($layoutId in $systemLayoutIds) {
+    $systemLayoutState[$layoutId] = Get-SystemLayoutSnapshot $layoutId
+}
 
 function Line($text) {
     Write-Output $text
@@ -92,7 +143,7 @@ function Tail($path, $count) {
 # on a runner - and a check that cannot run is worse than none. The same list
 # lives under User Profile, which is what the language bar reads: "Languages"
 # holds the tags, and each tag has a subkey of its own whose values are named
-# after the keyboards the language carries ("045B:0000045B" beside
+# after the keyboards the language carries ("045B:A001045B" beside
 # CachedLanguageName and the other bookkeeping). The API is used where it
 # answers, the registry otherwise, and the step says which one answered.
 function SinhalaFromRegistry() {
@@ -117,13 +168,23 @@ function SinhalaFromRegistry() {
 }
 
 function SinhalaEntries() {
-    try {
-        $list = @(Get-WinUserLanguageList)
-        $script:LanguageListSource = 'language list'
-        return @($list | Where-Object { $_.LanguageTag -eq 'si' })
-    } catch {
-        $script:LanguageListSource = 'language list (registry)'
-        return @(SinhalaFromRegistry)
+    $script:LanguageListSource = 'language-list registry'
+    return @(SinhalaFromRegistry)
+}
+
+function SeedSinhalaLayout {
+    $list = Get-WinUserLanguageList
+    if (-not ($list.LanguageTag -contains 'si')) {
+        $list.Add('si')
+    }
+    $entry = $list | Where-Object { $_.LanguageTag -eq 'si' }
+    if (-not ($entry.InputMethodTips -contains '045B:0000045b')) {
+        [void]$entry.InputMethodTips.Add('045B:0000045b')
+    }
+    Set-WinUserLanguageList $list -Force -ErrorAction Stop
+    $seeded = @(SinhalaFromRegistry)
+    if ($seeded.Count -ne 1 -or $seeded[0].InputMethodTips -notcontains '045B:0000045b') {
+        throw 'Could not seed the Windows Sinhala keyboard for the installer test.'
     }
 }
 
@@ -133,6 +194,12 @@ if (-not (Test-Path $Installer)) {
     exit 1
 }
 $installerPath = (Resolve-Path $Installer).Path
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Line 'FAIL: run this installer test from an elevated PowerShell session'
+    Line 'RESULT: FAIL'
+    exit 1
+}
 
 # The log is append-only across runs; it starts empty here so "hook ready" can
 # only be this run's line.
@@ -143,8 +210,23 @@ Remove-Item $hookLog, $settingsLog -ErrorAction SilentlyContinue
 
 # ---------------------------------------------------------------- 1. install
 Step ('installing ' + (Split-Path -Leaf $installerPath) + ' silently')
+try {
+    SeedSinhalaLayout
+    Step 'seeded the current user with the Windows Sinhala keyboard'
+} catch {
+    Check 'the Windows Sinhala keyboard test precondition' $false $_.Exception.Message
+}
+$installArgs = @('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+$tasks = @('startup')
+if ($KeepExistingSinhala) {
+    $tasks += '!clean_sinhala'
+} else {
+    $tasks += 'clean_sinhala'
+}
+$tasks += $(if ($RemoveSystemSinhala) { 'remove_system_sinhala' } else { '!remove_system_sinhala' })
+$installArgs += ('/TASKS=' + ($tasks -join ','))
 $install = Start-Process -FilePath $installerPath `
-    -ArgumentList '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+    -ArgumentList $installArgs -PassThru
 $waited = 0
 while (-not $install.HasExited -and $waited -lt 180) {
     Start-Sleep -Seconds 2
@@ -160,11 +242,35 @@ if (-not $install.HasExited) {
 }
 Start-Sleep -Seconds 3
 
+foreach ($layoutId in $systemLayoutIds) {
+    $path = Join-Path $systemLayoutRoot $layoutId
+    if ($RemoveSystemSinhala -and $removedLayoutIds -contains $layoutId) {
+        Check ("system-wide layout removed: " + $layoutId) (-not (Test-Path $path)) $path
+    } elseif ($RemoveSystemSinhala) {
+        Check ("the stock Sinhala layout is kept: " + $layoutId) (Test-Path $path) $path
+    } else {
+        Check ("system-wide layout preserved: " + $layoutId) ((Get-SystemLayoutSnapshot $layoutId) -ceq $systemLayoutState[$layoutId]) $path
+    }
+}
+
 foreach ($name in @('liyanasekara-hook.exe', 'liyanasekara-settings.exe',
-                    'liyanasekara.ico', 'enable-input.ps1', 'unins000.exe')) {
+                    'liyanasekara.ico', 'enable-input.ps1', 'liyanasekara-profile.exe',
+                    'unins000.exe')) {
     Check ('installed: ' + $name) (Test-Path (Join-Path $app $name)) ('missing from ' + $app)
 }
-Check 'no text service dll installed' (-not (Test-Path (Join-Path $app 'tip_x64.dll'))) 'tip_x64.dll is in the install folder'
+$tipDlls = @()
+$tipFolder = Join-Path $app 'tsf'
+if (Test-Path $tipFolder) {
+    $tipDlls = @(Get-ChildItem $tipFolder -Filter 'tip_x64.dll' -Recurse -ErrorAction SilentlyContinue)
+}
+$tipDll = $null
+$expectedIcon = ''
+if ($tipDlls.Count -eq 1) { $tipDll = $tipDlls[0] }
+Check 'the versioned TSF service DLL is installed' ($tipDlls.Count -eq 1) ('found ' + $tipDlls.Count + ' DLLs')
+if ($null -ne $tipDll) {
+    $expectedIcon = Join-Path $tipDll.DirectoryName 'liyanasekara.ico'
+    Check 'the branded profile icon is beside the TSF DLL' (Test-Path $expectedIcon) $tipDll.DirectoryName
+}
 
 # ------------------------------------------------------- 2. language identity
 $si = @(SinhalaEntries)
@@ -175,25 +281,51 @@ if ($si.Count -ge 1) {
     foreach ($tip in $tips) {
         Step ('  tip: ' + $tip)
     }
-    Check 'Sinhala carries exactly one keyboard' ($tips.Count -eq 1) ($tips -join ', ')
-    Check 'that keyboard is the stock layout' ($tips.Count -ge 1 -and $tips[0] -ieq '045B:0000045B') ($tips -join ', ')
+    Check 'the branded LiyanaSekara profile is present' ($tips -contains $brandedTip) ($tips -join ', ')
+    if ($KeepExistingSinhala) {
+        Check 'the unchecked cleanup option preserves the Windows Sinhala keyboard' ($tips -contains ('045B:' + $stockLayoutId)) ($tips -join ', ')
+    } else {
+        Check 'the selected cleanup option removes other Sinhala keyboards' ($tips.Count -eq 1) ($tips -join ', ')
+    }
 }
 
 $substitutes = Get-Item 'HKCU:\Keyboard Layout\Substitutes' -ErrorAction SilentlyContinue
 $leftover = @()
 if ($null -ne $substitutes) {
-    $leftover = @($substitutes.Property | Where-Object { $_ -match '^(?i)(0000045b|b000045b)$' })
+    $leftover = @($substitutes.Property | Where-Object {
+        $_ -match ('^(?i)(b000045b|' + $legacyLayoutId + '|' + $prototypeLayoutId + ')$')
+    })
 }
-Check 'no substitute entries for the Sinhala layout' ($leftover.Count -eq 0) ($leftover -join ', ')
+Check 'no retired product substitute entries remain' ($leftover.Count -eq 0) ($leftover -join ', ')
+if (-not $KeepExistingSinhala) {
+    $stockSubstitute = $null
+    if ($null -ne $substitutes) { $stockSubstitute = $substitutes.GetValue($stockLayoutId) }
+    Check 'the stale stock-layout substitution is removed' ($null -eq $stockSubstitute) ([string]$stockSubstitute)
+
+    $preload = Get-Item 'HKCU:\Keyboard Layout\Preload' -ErrorAction SilentlyContinue
+    $stockPreload = $false
+    if ($null -ne $preload) {
+        foreach ($name in @($preload.GetValueNames())) {
+            if ([string]$preload.GetValue($name) -ieq $stockLayoutId) { $stockPreload = $true }
+        }
+    }
+    Check 'the selected cleanup option removes the stock Sinhala preload' (-not $stockPreload) '0000045b remains in Keyboard Layout\Preload'
+}
+
+Check 'the previous custom layout registration is gone' ($null -eq (Get-Item $legacyLayoutKey -ErrorAction SilentlyContinue)) $legacyLayoutKey
+Check 'the obsolete prototype layout registration is gone' ($null -eq (Get-Item $prototypeLayoutKey -ErrorAction SilentlyContinue)) $prototypeLayoutKey
 
 $retired = Get-Item 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\b000045b' -ErrorAction SilentlyContinue
 Check 'no retired private layout entry' ($null -eq $retired) 'HKLM ...\Keyboard Layouts\b000045b is still there'
 
-$registered = @(@(
-    ('HKLM:\SOFTWARE\Classes\CLSID\' + $clsid),
-    ('HKLM:\SOFTWARE\Classes\WOW6432Node\CLSID\' + $clsid)
-) | Where-Object { Test-Path $_ })
-Check 'no text service registration left' ($registered.Count -eq 0) ($registered -join ', ')
+$serviceKey = 'HKLM:\SOFTWARE\Classes\CLSID\' + $clsid + '\InprocServer32'
+$service = Get-Item $serviceKey -ErrorAction SilentlyContinue
+$registeredDll = $null
+if ($null -ne $service) { $registeredDll = $service.GetValue('') }
+Check 'the branded TSF profile is registered' ($null -ne $service -and $null -ne $tipDll -and $registeredDll -eq $tipDll.FullName) ([string]$registeredDll)
+$profileKey = 'HKLM:\SOFTWARE\Microsoft\CTF\TIP\' + $clsid + '\LanguageProfile\0x0000045B\' + $profileGuid
+$profileRegistration = Get-ItemProperty $profileKey -ErrorAction SilentlyContinue
+Check 'the registered TSF profile has its branded icon' ($null -ne $profileRegistration -and $profileRegistration.IconFile -eq $expectedIcon) $profileKey
 
 # ------------------------------------------------------------ 3. tray host
 Start-Sleep -Seconds 3
@@ -206,12 +338,11 @@ if (Test-Path $hookLog) {
 Check 'the keyboard hook is installed' ($hookText -match 'hook ready') ((Tail $hookLog 5) -join ' | ')
 
 # ------------------------------------------------- 3b. what the switcher draws
-# Win+Space draws the TSF input-processor profiles, and a second one under the
-# Sinhala language - "Sinhala, US keyboard" beside "Sinhala, Sinhala keyboard" -
-# is the duplicate the language list cannot show: it is not in the list, so the
-# list checks above pass while the user sees two keyboards.
+# TSF enumerates the branded text service separately from the user's language
+# list. Verify its registered identity independently; the per-user list checks
+# above determine which Sinhala input methods the installer leaves enabled.
 if ($Registrar) {
-    Step 'what the switcher draws:'
+    Step 'TSF profile catalog:'
     $profiles = @()
     if (Test-Path $Registrar) {
         $profiles = @(& $Registrar 'profiles' 2>&1 | ForEach-Object { $_.ToString().Trim() } |
@@ -220,10 +351,11 @@ if ($Registrar) {
     foreach ($line in $profiles) {
         Step ('  ' + $line)
     }
-    $siProfiles = @($profiles | Where-Object { $_ -match 'type=2 langid=0x045b hkl=' })
-    Check 'the Sinhala language carries one keyboard' ($siProfiles.Count -eq 1) ('keyboards: ' + ($siProfiles -join ' | '))
-    $stock = @($siProfiles | Where-Object { $_ -match 'hkl=0x045b045b' })
-    Check 'that keyboard is the stock Sinhala layout' ($stock.Count -eq 1) ($siProfiles -join ' | ')
+    $siProfiles = @($profiles | Where-Object { $_ -match 'langid=0x045b' })
+    $branded = @($siProfiles | Where-Object {
+        $_ -match 'type=1' -and $_ -match 'LiyanaSekara'
+    })
+    Check 'the TSF profile catalog includes the branded profile once' ($branded.Count -eq 1) ($siProfiles -join ' | ')
 } else {
     Step 'switcher: no -Registrar given, skipped'
 }
@@ -294,12 +426,12 @@ if ($TypingExe) {
         Start-Process -FilePath (Join-Path $app 'liyanasekara-hook.exe') | Out-Null
         Start-Sleep -Seconds 3
         $typingPath = (Resolve-Path $TypingExe).Path
-        $typingArgs = @()
+        $typingArgs = @('--layout', $stockLayoutId)
         if ($TypingCorpus -and (Test-Path $TypingCorpus)) {
             $corpusPath = (Resolve-Path $TypingCorpus).Path
             $corpusLines = @(Get-Content $corpusPath -Encoding UTF8 | Where-Object { $_.Trim().Length -gt 0 })
             Step ('  corpus: ' + $corpusLines.Count + ' phrase(s), ' + (($corpusLines | ForEach-Object { $_.Length } | Measure-Object -Sum).Sum) + ' characters, typed with fast human-like pacing')
-            $typingArgs = @('--human', $corpusPath)
+            $typingArgs += @('--human', $corpusPath)
         } elseif ($TypingCorpus) {
             Step ('  corpus missing: ' + $TypingCorpus)
         }
@@ -330,16 +462,37 @@ if (-not $SkipUninstall) {
         $substitutes = Get-Item 'HKCU:\Keyboard Layout\Substitutes' -ErrorAction SilentlyContinue
         $leftover = @()
         if ($null -ne $substitutes) {
-            $leftover = @($substitutes.Property | Where-Object { $_ -match '^(?i)(0000045b|b000045b)$' })
+            $leftover = @($substitutes.Property | Where-Object {
+                $_ -match ('^(?i)(b000045b|' + $legacyLayoutId + '|' + $prototypeLayoutId + ')$')
+            })
         }
-        Check 'no substitute entry is left' ($leftover.Count -eq 0) ($leftover -join ', ')
+        Check 'no retired product substitute entry is left' ($leftover.Count -eq 0) ($leftover -join ', ')
 
-        # The install put the Sinhala language in the list, so the uninstall takes
-        # it back out: nothing of this product may be left behind for the user to
-        # find in Settings. The stock layout is Windows' own and stays on the
-        # machine - only the list entry goes.
+        $legacyLayout = Get-Item $legacyLayoutKey -ErrorAction SilentlyContinue
+        Check 'the old custom layout registration is removed' ($null -eq $legacyLayout) $legacyLayoutKey
+        $prototypeLayout = Get-Item $prototypeLayoutKey -ErrorAction SilentlyContinue
+        Check 'the obsolete prototype registration is removed' ($null -eq $prototypeLayout) $prototypeLayoutKey
+        Check 'the TSF profile registration is removed' (-not (Test-Path ('HKLM:\SOFTWARE\Classes\CLSID\' + $clsid))) $serviceKey
+
+        # Keep Windows' Sinhala language and stock layout available after removing
+        # the product-owned profile.
         $si = @(SinhalaEntries)
-        Check 'the Sinhala language entry is gone' ($si.Count -eq 0) ('si still listed: ' + (($si | ForEach-Object { $_.InputMethodTips }) -join ', '))
+        $remainingTips = @()
+        if ($si.Count -gt 0) { $remainingTips = @($si[0].InputMethodTips) }
+        Check 'the branded profile is removed from the Sinhala list' ($si.Count -eq 1 -and $remainingTips -notcontains $brandedTip) ($remainingTips -join ', ')
+        Check 'the Windows Sinhala keyboard remains available' ($remainingTips -contains ('045B:' + $stockLayoutId)) ($remainingTips -join ', ')
+        $preload = Get-Item 'HKCU:\Keyboard Layout\Preload' -ErrorAction SilentlyContinue
+        $stockPreload = $false
+        if ($null -ne $preload) {
+            foreach ($name in @($preload.GetValueNames())) {
+                if ([string]$preload.GetValue($name) -ieq $stockLayoutId) { $stockPreload = $true }
+            }
+        }
+        Check 'the Windows Sinhala preload is restored on uninstall' $stockPreload '0000045b is missing from Keyboard Layout\Preload'
+        foreach ($layoutId in $systemLayoutIds) {
+            $path = Join-Path $systemLayoutRoot $layoutId
+            Check ("system-wide layout restored to original state: " + $layoutId) ((Get-SystemLayoutSnapshot $layoutId) -ceq $systemLayoutState[$layoutId]) $path
+        }
     } else {
         Check 'the uninstaller is installed' $false ('no unins000.exe in ' + $app)
     }

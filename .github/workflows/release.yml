@@ -61,9 +61,25 @@ jobs:
           call "%VCVARS%" x64 || exit /b 1
           cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX platform\windows\hook\hook.cpp platform\windows\hook\updater.cpp platform\windows\hook\config.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:liyanasekara-hook.exe /link user32.lib gdi32.lib shell32.lib ole32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib winmm.lib winhttp.lib comctl32.lib advapi32.lib synchronization.lib /SUBSYSTEM:WINDOWS || exit /b 1
 
-      # The installer reads the hook, settings window, icon, and the script
-      # that writes the language list. The old TSF implementation is not built
-      # or shipped; its registration is removed only to clean up upgrades.
+      - name: Build branded TSF profile
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64 || exit /b 1
+          if not exist tsf-build mkdir tsf-build
+          cl /nologo /std:c++20 /EHsc /MT /O2 /W4 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_WIN32_WINNT=0x0601 /Fo:tsf-build\ /Fd:tsf-build\ /LD /Fe:tip_x64.dll platform\windows\tsf\src\dllmain.cpp platform\windows\tsf\src\text_service.cpp platform\windows\tsf\src\log.cpp platform\windows\tsf\src\tsf.def target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /link uuid.lib ole32.lib oleaut32.lib advapi32.lib user32.lib shell32.lib bcrypt.lib userenv.lib ws2_32.lib ntdll.lib synchronization.lib || exit /b 1
+
+      - name: Build per-user profile helper
+        shell: cmd
+        run: |
+          set "VCVARS=%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          if not exist "%VCVARS%" set "VCVARS=%ProgramFiles(x86)%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          call "%VCVARS%" x64 || exit /b 1
+          cl /nologo /EHsc /std:c++20 /MT /O2 /W4 platform\windows\registrar\registrar.cpp /Fe:liyanasekara-profile.exe /link ole32.lib oleaut32.lib uuid.lib user32.lib advapi32.lib /SUBSYSTEM:CONSOLE || exit /b 1
+
+      # The installer reads the hook, settings window, brand icon, TSF service,
+      # and per-user language-list script from this staging directory.
       - name: Stage
         shell: pwsh
         run: |
@@ -71,6 +87,8 @@ jobs:
           Copy-Item liyanasekara-hook.exe dist\
           Copy-Item target\x86_64-pc-windows-msvc\release\liyanasekara-settings.exe dist\
           Copy-Item assets\brand\liyanasekara.ico dist\
+          Copy-Item liyanasekara-profile.exe dist\
+          Copy-Item tip_x64.dll dist\
           Copy-Item platform\windows\tsf\enable-input.ps1 dist\
           Get-ChildItem dist | ForEach-Object { Write-Output ("  {0} {1:N0} bytes" -f $_.Name, $_.Length) }
 
@@ -106,7 +124,7 @@ jobs:
           cl /nologo /EHsc /std:c++20 /MT /W4 platform\windows\hook\test\typing_e2e.cpp target\x86_64-pc-windows-msvc\release\sinhala_engine.lib /Fe:typing_e2e.exe /link ntdll.lib ws2_32.lib userenv.lib bcrypt.lib synchronization.lib advapi32.lib user32.lib /SUBSYSTEM:CONSOLE || exit /b 1
 
       # Before anything is published: run the setup that is about to be attached,
-      # silently, and check the machine it leaves behind - the files, the one
+      # silently, and check the machine it leaves behind - the files, the branded
       # Sinhala keyboard, the tray host, the settings window, typing, and the
       # uninstall. A failure here stops the release instead of shipping it.
       - name: Build the switcher enumerator
@@ -126,7 +144,7 @@ jobs:
         run: |
           $setup = Get-ChildItem 'installer-out' -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'the installer was not produced' }
-          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\registrar.exe'
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\registrar.exe' -RemoveSystemSinhala
           if ($LASTEXITCODE -ne 0) { throw "the setup failed its checks ($LASTEXITCODE)" }
 
       - uses: actions/upload-artifact@v4
@@ -235,5 +253,5 @@ jobs:
         run: |
           $setup = Get-ChildItem 'published' -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'no installer in the release' }
-          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\registrar.exe'
+          & .\tests\e2e\verify-install.ps1 -Installer $setup.FullName -TypingExe '.\typing_e2e.exe' -TypingCorpus '.\typing-corpus.txt' -Registrar '.\registrar.exe' -RemoveSystemSinhala
           if ($LASTEXITCODE -ne 0) { throw "the released software failed its checks ($LASTEXITCODE)" }

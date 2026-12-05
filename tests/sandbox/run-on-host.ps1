@@ -4,7 +4,7 @@
 # throwaway Windows whose only door is that folder, and its window closes
 # itself when the run ends.
 #
-#   .\run-on-host.ps1 -Installer C:\path\to\LiyanaSekara-0.5.3-setup.exe
+#   .\run-on-host.ps1 -Installer C:\path\to\LiyanaSekara-0.6.0-setup.exe
 #
 # The checks are tests\e2e\verify-install.ps1 - the same script the workflows
 # run - so a pass here and a pass on the runner mean the same thing.

@@ -4,7 +4,10 @@ Plan for a Windows 10/11 Sinhala input method: a real TSF text service that appe
 **Settings → Time & language → Language & region → Sinhala → Keyboards**, with three input modes
 and a legacy↔Unicode transcoder.
 
-Status: plan only. No code yet.
+Status: shipped. The plan below is the original design record; sections added after 2026-11-29 record
+where the implementation departed from it. LiyanaSekara 0.6.0 is the current release, and the input
+path that works is the keyboard hook in `platform/windows/hook`, not the TSF text service that section
+1 chose — see "Working input path: the keyboard hook" at the end.
 
 ---
 
@@ -22,6 +25,11 @@ Status: plan only. No code yet.
 Deliberately rejected, for the record: a keyboard layout DLL (`kbd*.dll`) cannot hold composition
 state or do multi-key transliteration; a global-hook+inject tool is what most "Sinhala typers" ship,
 and it is the reason they fail in admin apps and get quarantined.
+
+The last row was reversed in practice and the reasons are on the record: TSF activation on the
+development machine never handed the text service a key event, so the input path moved to
+`WH_KEYBOARD_LL` plus `SendInput`. The cost — elevated targets, antivirus posture — is stated in the
+README. The TSF profile survives only as the branded switcher entry.
 
 ---
 

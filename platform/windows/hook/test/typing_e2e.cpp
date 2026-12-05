@@ -320,12 +320,20 @@ int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
 
     // --human uses fast human-like pacing with occasional corrected mistakes;
-    // path supplies the corpus instead of the built-in phrases.
+    // path supplies the corpus instead of the built-in phrases. --layout picks
+    // the Sinhala KLID to activate; the branded TSF profile is a separate identity.
     bool human = false;
+    std::wstring layout_id = L"0000045B";
     std::wstring corpus_path;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--human") == 0) {
             human = true;
+        } else if (std::strcmp(argv[i], "--layout") == 0) {
+            if (i + 1 >= argc) {
+                std::printf("--layout requires a KLID\n");
+                return 2;
+            }
+            layout_id = ToWString(argv[++i]);
         } else {
             corpus_path = ToWString(argv[i]);
         }
@@ -366,11 +374,8 @@ int main(int argc, char** argv) {
     }
     SetFocus(edit);
 
-    // The Sinhala keyboard, the one LiyanaSekara leaves in the language list -
-    // Windows' own layout, KLID 0000045b, not the private id older versions
-    // invented; the hook sees the foreground language turn Sinhala and turns
-    // itself on.
-    HKL sinhala = LoadKeyboardLayoutW(L"0000045B", KLF_SUBSTITUTE_OK);
+    // The hook sees the selected layout's Sinhala language id and turns itself on.
+    HKL sinhala = LoadKeyboardLayoutW(layout_id.c_str(), KLF_SUBSTITUTE_OK);
     if (sinhala == nullptr) {
         std::printf("cannot load the Sinhala layout\n");
         return 1;
